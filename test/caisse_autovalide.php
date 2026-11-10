@@ -79,8 +79,10 @@ foreach ((array) $mod->rights as $d) {
 // admins, et insert_permissions() les ajoute à chaque compte admin) : il ne peut donc pas servir
 // à désigner des personnes. Ce test garde la porte fermée.
 check('le module ne declare AUCUN droit « caisse »', $aDroitCaisse, false);
-check('l\'option de groupe est declaree dans setup.php',
-    strpos(file_get_contents(dol_buildpath('/custom/mmiproductdluo/admin/setup.php', 0)), 'MMIPRODUCTDLUO_CAISSE_GROUP') !== false, true);
+// RM3624 a sorti les parametres de setup.php vers core/parameters.inc.php, source unique
+// partagee avec l'activation du module : c'est la qu'il faut les chercher desormais.
+check('l\'option de groupe est declaree dans les parametres du module',
+    strpos(file_get_contents(dol_buildpath('/custom/mmiproductdluo/core/parameters.inc.php', 0)), 'MMIPRODUCTDLUO_CAISSE_GROUP') !== false, true);
 
 // --- `autovalide` suit l'appartenance au groupe, et rien d'autre
 echo "\n== autovalide suit l'appartenance au groupe ==\n";
@@ -115,6 +117,38 @@ if (!$membre || !$adminHorsGroupe) {
     }
     // La clé doit exister dans les deux cas, sinon les tests ci-dessus passeraient sur une absence
     check('la cle autovalide est bien presente dans la conf JS', strpos($html, 'autovalide') !== false, true);
+
+
+    // --- RM3718 : l'ajout automatique de la ligne se règle A PART de la validation au clic.
+    echo "\n== RM3718 : l'ajout automatique se debraye sans perdre la validation au clic ==\n";
+    $u = new User($db); $u->fetch((int) $membre->rowid); $u->getrights(); $GLOBALS['user'] = $u;
+
+    // Option ABSENTE de la base : c'est l'etat de toute instance deja installee. L'ajout
+    // automatique doit y rester actif, sinon la livraison changerait le comportement en place
+    // sans que personne ne l'ait demande.
+    unset($conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED);
+    $html = $ref->invoke($actions);
+    check('option absente : autovalide', strpos($html, '"autovalide":1') !== false, true);
+    check('option absente : autoligne (comportement en place)', strpos($html, '"autoligne":1') !== false, true);
+
+    // Option POSEE : l'ajout automatique tombe, la validation au clic reste.
+    $conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED = 1;
+    $html = $ref->invoke($actions);
+    check('option posee : autoligne coupe', strpos($html, '"autoligne":0') !== false, true);
+    check('option posee : autovalide INTACT (le clic valide toujours)',
+        strpos($html, '"autovalide":1') !== false, true);
+
+    // Contre-epreuve du sens de l'option : remise a 0, l'ajout automatique revient.
+    $conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED = 0;
+    check('option remise a 0 : autoligne revient',
+        strpos($ref->invoke($actions), '"autoligne":1') !== false, true);
+
+    // Hors du groupe, l'option n'a rien a debrayer : autoligne suit autovalide, donc 0.
+    $conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED = 0;
+    $u = new User($db); $u->fetch((int) $adminHorsGroupe->rowid); $u->getrights(); $GLOBALS['user'] = $u;
+    check('hors du groupe : autoligne reste a 0 quoi qu\'il arrive',
+        strpos($ref->invoke($actions), '"autoligne":0') !== false, true);
+    $u = new User($db); $u->fetch((int) $membre->rowid); $u->getrights(); $GLOBALS['user'] = $u;
 
     // Option vidée ⇒ plus personne, même le membre
     $conf->global->MMIPRODUCTDLUO_CAISSE_GROUP = '';
@@ -226,6 +260,23 @@ foreach ($cas as $valeur => $libelle) {
 echo "\n== le contrat avec le JS ==\n";
 $js = file_get_contents(dol_buildpath('/custom/mmiproductdluo/js/lotpicker.js', 0));
 check('le JS lit CONF.autovalide', strpos($js, 'CONF.autovalide') !== false, true);
+// RM3718 — c'est AUTOLIGNE, et non AUTOVALIDE, qui ouvre le tour de saisie avec une demande de
+// validation : si cette ligne repassait a AUTOVALIDE, l'option n'aurait plus aucun effet alors
+// que l'ecran de configuration continuerait de l'afficher. Verifie par contre-epreuve.
+check('le JS lit CONF.autoligne', strpos($js, 'CONF.autoligne') !== false, true);
+check('c\'est AUTOLIGNE qui gouverne la demande a l\'ouverture du tour',
+    (bool) preg_match('/demande:\s*AUTOLIGNE/', $js), true);
+check('plus aucun tour n\'est ouvert avec demande: AUTOVALIDE',
+    (bool) preg_match('/demande:\s*AUTOVALIDE/', $js), false);
+// Et le clic doit continuer de valider : `demanderValidation()` ne regarde QUE AUTOVALIDE.
+check('demanderValidation() ne depend pas de AUTOLIGNE',
+    (bool) preg_match('/function demanderValidation\(\)\s*\{\s*if \(!AUTOVALIDE\)/', $js), true);
+// Repli de demi-livraison : un coeur plus ancien que ce fichier n'envoie pas la cle.
+check('cle absente : le JS retombe sur AUTOVALIDE',
+    strpos($js, 'typeof CONF.autoligne === "undefined"') !== false, true);
+check('l\'option est declaree dans les parametres du module',
+    strpos(file_get_contents(dol_buildpath('/custom/mmiproductdluo/core/parameters.inc.php', 0)),
+        'MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED') !== false, true);
 check('le JS lit d.tobatch', strpos($js, 'd.tobatch') !== false, true);
 check('le JS n\'ouvre pas de tour au chargement (pourProduit(..., 0))',
     strpos($js, 'pourProduit(produitCourant(), 0)') !== false, true);

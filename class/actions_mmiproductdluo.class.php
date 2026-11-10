@@ -675,13 +675,29 @@ class ActionsMMIProductDluo extends MMI_Actions_1_0
         global $user;
 
         $langs->load('mmiproductdluo@mmiproductdluo');
+        // RM3492 — mode caisse : la ligne se valide seule au scan, et un clic sur un lot
+        // valide la ligne. Réservé aux membres du GROUPE désigné en configuration, l'écran
+        // servant aussi à saisir des commandes ordinaires — poser la ligne sous les doigts
+        // de quelqu'un venu ajuster un prix serait pire que le geste qu'on lui épargne.
+        $caisse = $this->estEnCaisse($user) ? 1 : 0;
+
+        // RM3718 — les deux gestes du mode caisse se règlent séparément.
+        //
+        //   `autovalide` : un clic sur un lot vaut choix ET validation de la ligne ;
+        //   `autoligne`  : au scan, ou à l'Entrée sur le produit, la ligne se pose SANS geste.
+        //
+        // Le second se débraye seul, sans perdre le premier. Avant, les deux tenaient au même
+        // drapeau : arrêter l'ajout automatique obligeait à vider le groupe, donc à tout perdre.
+        //
+        // L'option est en négatif (« ...DISABLED ») : absente de la base, elle vaut 0, donc
+        // l'ajout automatique reste en place — le comportement livré ne change pas tant que
+        // personne ne pose l'option.
+        $sansAutoligne = !empty($conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED);
+
         $conf_js = array(
             'url'   => dol_buildpath('/custom/mmiproductdluo/ajax/lots_for_product.php', 1),
-            // RM3492 — mode caisse : la ligne se valide seule au scan, et un clic sur un lot
-            // valide la ligne. Réservé aux membres du GROUPE désigné en configuration, l'écran
-            // servant aussi à saisir des commandes ordinaires — poser la ligne sous les doigts
-            // de quelqu'un venu ajuster un prix serait pire que le geste qu'on lui épargne.
-            'autovalide' => $this->estEnCaisse($user) ? 1 : 0,
+            'autovalide' => $caisse,
+            'autoligne'  => ($caisse && !$sansAutoligne) ? 1 : 0,
             'langs' => array(
                 'choose' => $langs->trans('MMILotPickerChoose'),
                 'nolot'  => $langs->trans('MMILotPickerNoLot'),

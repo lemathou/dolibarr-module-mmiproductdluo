@@ -162,6 +162,25 @@
 	// qu'on lui épargne.
 	var AUTOVALIDE = String(CONF.autovalide) === "1";
 
+	/**
+	 * RM3718 — l'AJOUT AUTOMATIQUE de la ligne, qui se règle à part de la validation au clic.
+	 *
+	 * `AUTOVALIDE`  : un clic sur un lot vaut choix et validation de la ligne.
+	 * `AUTOLIGNE`   : au scan, ou à l'Entrée sur le produit, la ligne se pose sans aucun geste.
+	 *
+	 * Deux réglages et non un, parce que les deux ne se valent pas : le clic est un geste de
+	 * l'opérateur, l'ajout automatique n'en est pas un. Qui veut garder la main sur la saisie
+	 * sans perdre le raccourci du clic ne devait pas avoir à vider le groupe de la caisse.
+	 *
+	 * Clé absente de la configuration (un cœur plus ancien que ce fichier, le temps d'un
+	 * déploiement) : on retombe sur `AUTOVALIDE`, soit le comportement d'avant cette option.
+	 * Sans ce repli, une demi-livraison couperait l'ajout automatique sans que personne
+	 * ne l'ait demandé.
+	 */
+	var AUTOLIGNE = (typeof CONF.autoligne === "undefined")
+		? AUTOVALIDE
+		: (String(CONF.autoligne) === "1");
+
 	// Une seule soumission, quoi qu'il arrive : un double clic, un Entrée qui part deux fois ou
 	// deux réponses tardives ne doivent pas créer deux lignes.
 	var dejaSoumis = false;
@@ -564,7 +583,10 @@
 				}
 				// Nouveau tour : il périme les réponses encore en vol pour le produit précédent.
 				tour++;
-				attente = { tour: tour, picker: false, coeur: false, ok: false, demande: AUTOVALIDE, tvaAttendue: "" };
+				// `demande` suit AUTOLIGNE, et non AUTOVALIDE : c'est ICI que se décide si la
+				// ligne part sans geste. Le clic sur un lot, lui, passe par
+				// `demanderValidation()`, qui pose `demande` à vrai quel que soit AUTOLIGNE.
+				attente = { tour: tour, picker: false, coeur: false, ok: false, demande: AUTOLIGNE, tvaAttendue: "" };
 				pourProduit(p, tour);
 			};
 			prod.addEventListener("change", surChoixProduit);
