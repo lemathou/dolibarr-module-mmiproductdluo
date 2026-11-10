@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>RM3718 — recette NAVIGATEUR du mode caisse</title>
+</head>
+<body>
+<!--
+  Ce que ce banc mesure, et que rien d'autre ne mesurait : la DÉCISION DU NAVIGATEUR.
+
+  `test/caisse_autovalide.php` vérifie ce que le serveur annonce (`autovalide`, `autoligne`,
+  `tobatch`) et la forme du source JS. Il ne peut pas dire si la ligne part ou non : c'est
+  `lotpicker.js` qui décide, dans le navigateur, à partir de deux réponses asynchrones. Les
+  deux incidents de production d'octobre 2026 se sont joués là, et nulle part ailleurs.
+
+  Le banc reconstitue donc l'écran minimal de saisie d'une ligne de commande, bouchonne les
+  deux allers-retours (le nôtre par XMLHttpRequest, celui du cœur par l'événement jQuery
+  `ajaxComplete`), charge le vrai `lotpicker.js` sans le modifier, et regarde si le bouton
+  « Ajouter » a été cliqué.
+
+  Un cas par chargement, désigné par le fragment d'URL — le script s'installe une fois pour
+  toutes sur le document, deux instances dans la même page se gêneraient.
+
+    file://…/caisse_autoligne.html#autoligne-on       la ligne doit partir seule
+    file://…/caisse_autoligne.html#autoligne-off      elle ne doit PAS partir ; le clic la valide
+    file://…/caisse_autoligne.html#hors-caisse        rien ne part, ni au scan ni au clic
+    file://…/caisse_autoligne.html#tva-non-conforme   le taux n'est pas celui annoncé : rien ne part
+
+  Lancer : node test/browser/run.js [cas…]
+
+  Et PAS browser-check : son « texte présent » cherche dans le HTML sérialisé, commentaires
+  compris. Le banc est donc passé au vert parce que la commande d'exemple écrite ici citait
+  le verdict attendu — le test se validait lui-même. C'est `run.js` qui relit le verdict
+  dans le DOM rendu et sort non nul.
+-->
+<h1>RM3718 — banc navigateur du mode caisse</h1>
+<p>Cas : <b id="cas"></b></p>
+<pre id="journal"></pre>
+<h2 id="verdict">VERDICT: en cours…</h2>
+
+<!-- L'écran minimal de saisie d'une ligne, tel que `lotpicker.js` s'attend à le trouver. -->
+<div id="extrafield_lines_area_create">
+  <input type="hidden" id="idprod" name="idprod" value="">
+  <input type="text" id="options_fk_product_lot" name="options_fk_product_lot" value="">
+  <select id="options_palier" name="options_palier">
+    <option value=""></option>
+    <option value="normal">normal</option>
+    <option value="date_courte">date_courte</option>
+    <option value="antigaspi">antigaspi</option>
+    <option value="antigaspi_dm">antigaspi_dm</option>
+  </select>
+  <input type="text" id="remise_percent" name="remise_percent" value="">
+  <input type="text" id="tva_tx" name="tva_tx" value="20">
+  <input type="submit" id="addline" name="addline" value="Ajouter">
+</div>
+
+<script>
+/* ------------------------------------------------------------------ banc d'essai */
+var CAS = (location.hash || '#autoligne-on').replace('#', '');
+document.getElementById('cas').textContent = CAS;
+
+var journal = [];
+var echecs = 0;
+function note(t) { journal.push(t); document.getElementById('journal').textContent = journal.join('\n'); }
+function check(label, got, want) {
+  var ok = (got === want);
+  if (!ok) { echecs++; }
+  note((ok ? '  ok   ' : 'ECHEC  ') + label + '  got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want));
+}
+
+/* Le bouton « Ajouter » ne doit pas soumettre pour de vrai : on compte les clics. */
+var clics = 0;
+document.getElementById('addline').addEventListener('click', function (e) {
+  e.preventDefault();
+  clics++;
+  note('       (clic sur #addline)');
+});
+
+/* --- la configuration que le serveur aurait injectée, selon le cas */
+var confs = {
+  'autoligne-on':     { autovalide: 1, autoligne: 1 },
+  'autoligne-off':    { autovalide: 1, autoligne: 0 },
+  'hors-caisse':      { autovalide: 0, autoligne: 0 },
+  'tva-non-conforme': { autovalide: 1, autoligne: 1 }
+};
+window.mmiLotPicker = {
+  url: 'bouchon://lots',
+  autovalide: confs[CAS].autovalide,
+  autoligne: confs[CAS].autoligne,
+  langs: { choose: 'Choisir le lot', nolot: 'Aucun lot en stock', auto: 'Lot retenu automatiquement' }
+};
+
+/* --- bouchon de NOTRE aller-retour : deux lots, donc une liste, et un taux annoncé.
+       Deux lots et non un : c'est le cas qui laisse un choix à l'opérateur, donc celui où
+       l'ajout automatique se voit. */
+var REPONSE = {
+  success: true,
+  mode: 'choose',
+  tobatch: 1,
+  tva_tx: '5.5',
+  remises: [0, 10, 25, 70],
+  lots: [
+    { fk_product_lot: 10255, batch: 'L-ANCIEN', label: 'L-ANCIEN (12/11/2026)', remise: 25, palier: 'antigaspi' },
+    { fk_product_lot: 10256, batch: 'L-RECENT', label: 'L-RECENT (30/06/2027)', remise: 0,  palier: 'normal' }
+  ]
+};
+var XHRReel = window.XMLHttpRequest;
+window.XMLHttpRequest = function () {
+  var self = this;
+  this.readyState = 0;
+  this.open = function () {};
+  this.send = function () {
+    setTimeout(function () {
+      self.readyState = 4;
+      self.status = 200;
+      self.responseText = JSON.stringify(REPONSE);
+      if (self.onreadystatechange) { self.onreadystatechange(); }
+    }, 0);
+  };
+};
+
+/* --- bouchon de jQuery, réduit à ce que lotpicker.js lui demande :
+       `$(document).ajaxComplete(cb)`, `$(el).on(events, cb)` et `$(el).trigger(ev)`. */
+var ajaxCompletes = [];
+window.jQuery = function (cible) {
+  return {
+    ajaxComplete: function (cb) { ajaxCompletes.push(cb); return this; },
+    on: function (events, cb) {
+      String(events).split(' ').forEach(function (ev) {
+        if (cible && cible.addEventListener) { cible.addEventListener(ev, cb); }
+      });
+      return this;
+    },
+    trigger: function (ev) {
+      if (cible && cible.dispatchEvent) { cible.dispatchEvent(new Event(ev, { bubbles: true })); }
+      return this;
+    }
+  };
+};
+/* Rejoue la fin de la requête du cœur — celle qui pose prix, remise et TVA. */
+function coeurRepond(url) {
+  ajaxCompletes.forEach(function (cb) { cb({}, {}, { url: url }); });
+}
+</script>
+
+<!-- le vrai fichier, chargé tel quel -->
+<script src="../../js/lotpicker.js"></script>
+
+<script>
+/* ------------------------------------------------------------------ déroulé du cas */
+function scanner() {
+  var prod = document.getElementById('idprod');
+  prod.value = '4242';
+  prod.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function lotsAffiches() {
+  var z = document.getElementById('mmi-lotpicker');
+  return z ? z.querySelectorAll('option').length : 0;
+}
+
+function cliquerPremierLot() {
+  var z = document.getElementById('mmi-lotpicker');
+  var opt = z ? z.querySelector('option') : null;
+  if (!opt) { return false; }
+  opt.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  return true;
+}
+
+/* Le scan doit partir APRÈS `armer()`, qui s'installe sur DOMContentLoaded.
+ *
+ * Ce détail a d'abord été raté, et c'est la contre-épreuve qui l'a dit : un `setTimeout(0)`
+ * posé pendant l'analyse de la page peut s'exécuter AVANT DOMContentLoaded. Le scan partait
+ * donc sans écouteur, puis `armer()` trouvait `#idprod` déjà rempli et appelait
+ * `pourProduit(…, 0)` — le chemin « produit déjà connu au chargement », qui pose bien le lot
+ * mais n'ouvre aucun tour de saisie et ne valide RIEN, volontairement. Le banc mesurait donc
+ * un chemin sans rapport, et restait vert même avec l'option neutralisée. */
+window.addEventListener('load', function () {
+  note('       (page chargee, le script est arme)');
+  scanner();
+
+  // Laisse partir le bouchon XHR, puis fait répondre le cœur, comme en vrai : notre réponse
+  // d'abord, celle du cœur ensuite. L'ordre inverse est couvert par le test serveur.
+  setTimeout(function () {
+    check('la liste des lots est affichee', lotsAffiches(), 2);
+    check('le lot le plus ancien est propose', document.getElementById('options_fk_product_lot').value, '10255');
+    check('la remise de sa bande est posee', document.getElementById('remise_percent').value, '25');
+    check('le palier est pose', document.getElementById('options_palier').value, 'antigaspi');
+    check('rien n\'est valide avant la reponse du coeur', clics, 0);
+
+    // Le cœur écrit la TVA. Dans le cas « tva-non-conforme » il écrit AUTRE CHOSE que le taux
+    // annoncé : c'est l'incident du 2026-10-27, et la ligne ne doit alors pas partir.
+    document.getElementById('tva_tx').value = (CAS === 'tva-non-conforme') ? '20' : '5.5';
+
+    // Une requête qui n'est PAS celle du prix ne doit rien déclencher : c'est la cause exacte
+    // du départ prématuré de la ligne en octobre.
+    coeurRepond('/product/ajax/products.php?socid=445&htmlname=idprod&outjson=1');
+    check('la requete de RECHERCHE du select2 ne valide rien', clics, 0);
+
+    coeurRepond('/product/ajax/products.php?action=fetch');
+
+    setTimeout(function () {
+      if (CAS === 'autoligne-on') {
+        check('ajout automatique : la ligne part seule', clics, 1);
+      } else if (CAS === 'autoligne-off') {
+        check('option posee : la ligne NE part PAS seule', clics, 0);
+        check('le lot et la remise sont bien poses quand meme',
+          document.getElementById('remise_percent').value, '25');
+        check('un lot est cliquable', cliquerPremierLot(), true);
+        check('... et le clic valide la ligne', clics, 1);
+      } else if (CAS === 'hors-caisse') {
+        check('hors caisse : rien ne part seul', clics, 0);
+        cliquerPremierLot();
+        check('hors caisse : le clic ne valide pas non plus', clics, 0);
+      } else if (CAS === 'tva-non-conforme') {
+        check('taux different de celui annonce : la ligne NE part PAS', clics, 0);
+      }
+
+      document.getElementById('verdict').textContent =
+        echecs ? ('VERDICT: ' + echecs + ' ECHEC(S)') : 'VERDICT: CONFORME';
+    }, 60);
+  }, 60);
+});
+</script>
+</body>
+</html>

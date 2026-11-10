@@ -12,8 +12,11 @@
  *      un article ordinaire, qu'on scanne et valide, et un produit à lots dont aucun lot n'est
  *      vendable, où rien ne doit être validé tout seul.
  *
- *  Le comportement du navigateur lui-même (attente des deux réponses, clic qui valide) demande
- *  une recette à l'écran : il n'est pas couvert ici, et ce test ne prétend pas le couvrir.
+ *  Le comportement du navigateur lui-même (attente des deux réponses, clic qui valide, ajout
+ *  automatique de la ligne) n'est PAS couvert ici — ce test ne lit que du PHP et la forme du
+ *  source JS. Il l'est depuis RM3718 par `test/browser/` : un banc qui charge le vrai
+ *  `lotpicker.js` dans un navigateur, bouchonne les deux allers-retours et regarde si le
+ *  bouton « Ajouter » a été cliqué. `node test/browser/run.js`.
  *
  *  Lecture seule : aucune écriture.
  *
