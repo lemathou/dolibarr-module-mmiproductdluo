@@ -45,6 +45,8 @@ MMIPRODUCTDLUO_SEC_ORDER = Order line entry: batch and discounts
 MMIPRODUCTDLUO_LOT_DEFAULT_MODE = Default suggested batch
 MMIPRODUCTDLUO_LOT_DEFAULT_MODE_COURTE_LONGUE = Nearest date (short or long date)
 MMIPRODUCTDLUO_LOT_DEFAULT_MODE_LONGUE = Long date only
+MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED = Do not preselect a batch
+MMIPRODUCTDLUO_LOT_PRESELECT_DISABLEDTooltip = By default a batch is suggested when entering a line, with its band and discount. With this option the list shows no selection: no batch, no band, no discount, until the operator clicks. Applies to everyone, till or not. Without preselection the automatic line addition has nothing to add and is switched off too. When editing an existing line, the stored batch stays selected.
 MMIPRODUCTDLUO_ORDER_PROMOPRICE_ENABLE = Show price discounts based on shelf life
 MMIPRODUCTDLUO_ORDER_PROMOPRICE_PROMO = Promotion price discount (%%)
 MMIPRODUCTDLUO_ORDER_PROMOPRICE_ANTIGASPI = Anti-waste price discount (%%)
@@ -55,7 +57,9 @@ MMIPRODUCTDLUO_SEC_CAISSE = Point of sale
 MMIPRODUCTDLUO_CAISSE_GROUP = Point of sale user group
 MMIPRODUCTDLUO_CAISSE_GROUPTooltip = Id of the group whose members work at the till. Empty: point of sale mode is off for everyone. A group and not a permission, because a permission is granted to every administrator by design.
 MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED = Do not add the line automatically
-MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLEDTooltip = By default, at the till, scanning a product (or pressing Enter after a search) fills the line and submits it on its own, with the oldest batch and its band price. With this option the line is filled but not submitted. Clicking a batch still submits the line.
+MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLEDTooltip = By default, at the till, scanning a product (or pressing Enter after a search) fills the line and submits it on its own, with the oldest batch and its band price. With this option the line is filled but not submitted. Clicking a batch still submits the line — that is what the next option controls.
+MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED = Do not submit the line when a batch is clicked
+MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLEDTooltip = By default, at the till, clicking a batch both selects it and submits the line. With this option the click only selects the batch. Independent from the previous option.
 
 # --- Stock and kits
 MMIPRODUCTDLUO_SEC_STOCK = Stock and kits
@@ -102,9 +106,10 @@ AntigaspiAutoremoveDisabledHelp = Auto stock removal disabled for this lot (prot
 # RM3040 — lot retenu par ligne de commande (caisse + synchro Presta, exploité au picking)
 Extrafield_mmi_lot = Lot / DDM
 ExtrafieldToolTip_mmi_lot = Lot retenu pour cette ligne. Renseigné automatiquement à la caisse quand le produit n'a qu'un seul lot en stock, choisi dans la liste sinon, ou repris de la commande PrestaShop. Le bon de livraison suit ce lot.
-MMILotPickerChoose = Choisir le lot
-MMILotPickerNoLot = Aucun lot en stock pour ce produit
-MMILotPickerAuto = Lot retenu automatiquement
+MMILotPickerChoose = Pick the batch
+MMILotPickerNoLot = No batch in stock for this product
+MMILotPickerNoChoice = — pick a batch —
+MMILotPickerAuto = Batch selected automatically
 
 # RM3040 - lot and tier carried by the order line
 Extrafield_palier = Shelf-life tier

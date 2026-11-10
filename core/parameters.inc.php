@@ -36,6 +36,12 @@ $arrayofparameters = array(
 			'courte_longue'=>'MMIPRODUCTDLUO_LOT_DEFAULT_MODE_COURTE_LONGUE',
 			'longue'=>'MMIPRODUCTDLUO_LOT_DEFAULT_MODE_LONGUE',
 		)),
+	// RM3718 — un lot est proposé d'office à la saisie, avec son palier et sa remise. Débrayée,
+	// cette option laisse la liste SANS choix : ni lot, ni palier, ni remise, jusqu'au clic de
+	// l'opérateur. Elle vaut pour tout le monde, caisse ou non — c'est le même écran de saisie.
+	// Sans présélection il n'y a rien à ajouter sans geste : l'ajout automatique de la caisse
+	// est alors sans objet, et le code le force à zéro plutôt que de poser une ligne vide.
+	'MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED'=>array('type'=>'yesno','enabled'=>1, 'default'=>0),
 	'MMIPRODUCTDLUO_ORDER_PROMOPRICE_ENABLE'=>array('type'=>'yesno','enabled'=>1, 'default'=>0),
 	'MMIPRODUCTDLUO_ORDER_PROMOPRICE_PROMO'=>array('type'=>'numeric','enabled'=>1, 'default'=>'10'),
 	'MMIPRODUCTDLUO_ORDER_PROMOPRICE_ANTIGASPI'=>array('type'=>'numeric','enabled'=>1, 'default'=>'25'),
@@ -54,6 +60,12 @@ $arrayofparameters = array(
 	// installe, tout en se comportant en « oui » — l'ecran mentirait. En negatif, absent vaut
 	// « ne pas debrayer », ce qui est a la fois le comportement en place et ce qui s'affiche.
 	'MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED'=>array('type'=>'yesno','enabled'=>1, 'default'=>0),
+	// RM3718 — l'AUTRE geste de la caisse : un clic sur un lot vaut choix ET validation de la
+	// ligne. Débrayé, le clic ne fait plus que choisir le lot. Les deux options sont
+	// indépendantes : on peut garder l'ajout automatique au scan tout en rendant le clic
+	// inoffensif, ou l'inverse. Les deux posées, le mode caisse ne pose plus aucune ligne tout
+	// seul — ce qui équivaut à vider le groupe, en le disant.
+	'MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED'=>array('type'=>'yesno','enabled'=>1, 'default'=>0),
 
 	// ---------------------------------------------------------------------- Stock et kits
 	'MMIPRODUCTDLUO_SEC_STOCK'=>array('type'=>'separator', 'enabled'=>1),

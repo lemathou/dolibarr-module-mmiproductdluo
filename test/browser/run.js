@@ -15,7 +15,9 @@
 const path = require('path');
 const CAS = process.argv.slice(2).length
 	? process.argv.slice(2)
-	: ['autoligne-on', 'autoligne-off', 'hors-caisse', 'tva-non-conforme'];
+	: ['autoligne-on', 'autoligne-off', 'clic-off', 'tout-off', 'sans-preselection',
+	   'serveur-incoherent', 'lot-unique', 'lot-unique-sans-preselection',
+	   'hors-caisse', 'tva-non-conforme'];
 
 function pilote() {
 	for (const nom of ['playwright-core', 'playwright']) {

@@ -181,6 +181,25 @@
 		? AUTOVALIDE
 		: (String(CONF.autoligne) === "1");
 
+	/**
+	 * RM3718 — un lot est-il PROPOSÉ d'office ?
+	 *
+	 * Débrayée, la liste s'affiche sans choix : ni lot, ni palier, ni remise, jusqu'au geste de
+	 * l'opérateur. Ce réglage ne concerne pas que la caisse — c'est le même écran de saisie pour
+	 * tout le monde, et proposer d'office le lot le plus ancien, c'est proposer d'office sa
+	 * remise, donc vendre à −25 % ou −70 % par défaut.
+	 *
+	 * Clé absente : on présélectionne, qui est le comportement d'avant cette option.
+	 */
+	var PRESELECTION = (typeof CONF.preselection === "undefined")
+		? true
+		: (String(CONF.preselection) === "1");
+
+	// Invariant : sans présélection il n'y a RIEN à ajouter sans geste — la ligne partirait sans
+	// lot, sans palier et sans remise. Le serveur coupe déjà l'ajout automatique dans ce cas ;
+	// on le redit ici pour que le fichier ne dépende pas de la bonne volonté de l'appelant.
+	AUTOLIGNE = AUTOLIGNE && PRESELECTION;
+
 	// Une seule soumission, quoi qu'il arrive : un double clic, un Entrée qui part deux fois ou
 	// deux réponses tardives ne doivent pas créer deux lignes.
 	var dejaSoumis = false;
@@ -268,7 +287,15 @@
 	}
 
 	function tenterValidation() {
-		if (!AUTOVALIDE || dejaSoumis || !attente || !attente.demande) {
+		// RM3718 — plus de garde `!AUTOVALIDE` ici. `AUTOVALIDE` ne gouverne que le CLIC, et
+		// le mettre en tête de cette fonction coupait aussi l'ajout automatique au scan : les
+		// deux options n'étaient plus indépendantes. Le banc navigateur l'a dit tout de suite
+		// (cas `clic-off` : la ligne ne partait plus au scan).
+		//
+		// `attente.demande` suffit, et c'est le bon point de contrôle : il ne devient vrai que
+		// par AUTOLIGNE à l'ouverture du tour, ou par `demanderValidation()` sur le clic, elle
+		// seule gardée par AUTOVALIDE. Hors caisse, ni l'un ni l'autre : rien ne se valide.
+		if (dejaSoumis || !attente || !attente.demande) {
 			return;
 		}
 		if (!attente.picker || !attente.ok) {
@@ -404,25 +431,34 @@
 		lab.appendChild(document.createTextNode((L.choose || "Choisir le lot") + " "));
 		var sel = document.createElement("select");
 		sel.className = "mmi-lotpicker-select flat";
+		// RM3718 — sans présélection, une entrée VIDE en tête porte le « aucun choix ». Un
+		// <select> ne sait pas ne rien sélectionner : il faut lui donner de quoi le faire.
+		// Pas en MODIFICATION cependant (`pose`) : la ligne porte déjà un lot, et l'offrir à
+		// l'abandon d'un coup de flèche serait un piège, pas un réglage.
+		var choix = (!PRESELECTION && !pose) ? [null].concat(lots) : lots;
 		// Taille visible : la liste est la VOIE ROYALE dès qu'il y a un choix, et elle doit
 		// s'attraper à la souris aussi bien qu'au clavier. Déroulée, chaque lot est une cible
 		// de clic franche ; repliée, il faudrait ouvrir le menu avant de pouvoir viser.
-		sel.size = Math.min(lots.length, 6);
+		sel.size = Math.min(choix.length, 6);
 		var choisi = 0;
-		lots.forEach(function (lot, i) {
+		choix.forEach(function (lot, i) {
 			var opt = document.createElement("option");
-			opt.value = lot.fk_product_lot;
-			opt.setAttribute("data-palier", lot.palier || "");
-			opt.appendChild(document.createTextNode(lot.label || lot.batch));
+			opt.value = lot ? lot.fk_product_lot : "";
+			opt.setAttribute("data-palier", (lot && lot.palier) ? lot.palier : "");
+			opt.appendChild(document.createTextNode(lot ? (lot.label || lot.batch) : (L.nochoice || "—")));
 			sel.appendChild(opt);
 			// le lot proposé par le serveur : préselectionné, jamais imposé
-			if (defaut && parseInt(lot.fk_product_lot, 10) === parseInt(defaut, 10)) {
+			if (lot && defaut && parseInt(lot.fk_product_lot, 10) === parseInt(defaut, 10)) {
 				choisi = i;
 			}
 		});
 		sel.selectedIndex = choisi;
+		/** Le lot désigné par la liste, ou rien si l'opérateur n'a pas encore choisi. */
+		function lotChoisi() {
+			return choix[sel.selectedIndex] || null;
+		}
 		function appliquer() {
-			var lot = lots[sel.selectedIndex];
+			var lot = lotChoisi();
 			if (lot) {
 				poser(lot);
 			}
@@ -433,7 +469,9 @@
 		// <select> lui-même et validerait sans que l'opérateur ait désigné quoi que ce soit.
 		sel.addEventListener("click", function (e) {
 			appliquer();
-			if (e.target && e.target.tagName === "OPTION") {
+			// RM3718 — l'entrée vide est une <option> comme les autres : cliquer « aucun choix »
+			// ne doit pas valider une ligne sans lot ni remise.
+			if (e.target && e.target.tagName === "OPTION" && lotChoisi()) {
 				demanderValidation();
 			}
 		});
@@ -441,7 +479,9 @@
 			if (e.key === "Enter") {            // Entrée : on pose le lot, puis on valide la ligne
 				e.preventDefault();
 				appliquer();
-				demanderValidation();
+				if (lotChoisi()) {
+					demanderValidation();
+				}
 			}
 		});
 		appliquer();                            // le champ porte déjà la proposition
@@ -497,7 +537,15 @@
 			}
 			var validable;
 			if (d.mode === "auto") {
-				retenir(d.lot);
+				// RM3718 — un seul lot en stock : normalement on le pose et on le dit, l'opérateur
+				// n'a rien à décider. Présélection débrayée, il y a quand même une décision — celle
+				// de vendre à la remise de ce lot : on l'affiche en liste d'un seul élément, sans
+				// choix fait. `retenir()` poserait le lot, son palier ET sa remise.
+				if (PRESELECTION) {
+					retenir(d.lot);
+				} else {
+					demander([d.lot]);
+				}
 				validable = true;
 			} else if (d.mode === "choose") {
 				demander(d.lots);                // lots[0] = la DDM la plus proche, donc le lot le plus ancien

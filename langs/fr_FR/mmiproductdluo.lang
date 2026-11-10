@@ -53,6 +53,8 @@ MMIPRODUCTDLUO_LOT_DEFAULT_MODE = Lot proposé par défaut
 MMIPRODUCTDLUO_LOT_DEFAULT_MODETooltip = Lot présélectionné à la saisie d'une ligne de commande. Dans les deux cas, s'il ne reste que de l'antigaspi, c'est le lot le MOINS dégradé qui est proposé.
 MMIPRODUCTDLUO_LOT_DEFAULT_MODE_COURTE_LONGUE = Date la plus proche (date courte ou date longue)
 MMIPRODUCTDLUO_LOT_DEFAULT_MODE_LONGUE = Date longue seulement
+MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED = Ne pas présélectionner de lot
+MMIPRODUCTDLUO_LOT_PRESELECT_DISABLEDTooltip = Par défaut, un lot est proposé d'office à la saisie d'une ligne, avec son palier et sa remise. Avec cette option, la liste s'affiche sans choix fait : ni lot, ni palier, ni remise, jusqu'au clic de l'opérateur. Vaut pour tout le monde, caisse ou non — c'est le même écran de saisie. Sans présélection, l'ajout automatique de la caisse n'a plus d'objet et se trouve coupé lui aussi : la ligne partirait sans lot ni remise. En modification d'une ligne existante, le lot déjà enregistré reste sélectionné.
 MMIPRODUCTDLUO_ORDER_PROMOPRICE_ENABLE = Afficher des remises sur les prix en fonction des DDM
 MMIPRODUCTDLUO_ORDER_PROMOPRICE_PROMO = %% de remise prix promo
 MMIPRODUCTDLUO_ORDER_PROMOPRICE_ANTIGASPI = %% de remise prix antigaspi
@@ -64,7 +66,9 @@ MMIPRODUCTDLUO_SEC_CAISSE = Caisse
 MMIPRODUCTDLUO_CAISSE_GROUP = Groupe d'utilisateurs de la caisse
 MMIPRODUCTDLUO_CAISSE_GROUPTooltip = Identifiant du groupe dont les membres travaillent en caisse. Vide : mode caisse inactif pour tout le monde, et aucun effet de bord. Un groupe et non un droit, parce qu'un droit est accordé d'office à tout administrateur et ne sait donc pas désigner des personnes. L'identifiant se lit dans l'URL de la fiche du groupe (Utilisateurs & groupes > Groupes > le groupe, paramètre « id »).
 MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED = Ne pas ajouter la ligne automatiquement
-MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLEDTooltip = Par défaut, en caisse, le scan d'un produit (ou l'Entrée après recherche) pose la ligne et la valide seule, avec le lot le plus ancien et le tarif de sa bande. Avec cette option, la ligne est remplie mais pas validée : l'opérateur garde la main. Le clic sur un lot continue, lui, de valider la ligne. Sans effet hors du groupe de la caisse.
+MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLEDTooltip = Par défaut, en caisse, le scan d'un produit (ou l'Entrée après recherche) pose la ligne et la valide seule, avec le lot le plus ancien et le tarif de sa bande. Avec cette option, la ligne est remplie mais pas validée : l'opérateur garde la main. Le clic sur un lot continue, lui, de valider la ligne — c'est l'option suivante qui le règle. Sans effet hors du groupe de la caisse.
+MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED = Ne pas valider la ligne au clic sur un lot
+MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLEDTooltip = Par défaut, en caisse, un clic sur un lot de la liste vaut choix ET validation de la ligne. Avec cette option, le clic ne fait plus que choisir le lot, et l'opérateur valide lui-même. Indépendante de l'option précédente : on peut garder l'ajout automatique au scan tout en rendant le clic inoffensif, ou l'inverse. Les deux posées, le mode caisse ne pose plus aucune ligne tout seul. Sans effet hors du groupe de la caisse.
 
 # --- Stock et kits
 MMIPRODUCTDLUO_SEC_STOCK = Stock et kits
@@ -124,6 +128,7 @@ Extrafield_mmi_lot = Lot / DDM
 ExtrafieldToolTip_mmi_lot = Lot retenu pour cette ligne. Renseigné automatiquement à la caisse quand le produit n'a qu'un seul lot en stock, choisi dans la liste sinon, ou repris de la commande PrestaShop. Le bon de livraison suit ce lot.
 MMILotPickerChoose = Choisir le lot
 MMILotPickerNoLot = Aucun lot en stock pour ce produit
+MMILotPickerNoChoice = — choisir un lot —
 MMILotPickerAuto = Lot retenu automatiquement
 
 # RM3040 — le lot et le palier portés par la ligne de commande

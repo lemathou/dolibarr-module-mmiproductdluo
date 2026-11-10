@@ -153,6 +153,48 @@ if (!$membre || !$adminHorsGroupe) {
         strpos($ref->invoke($actions), '"autoligne":0') !== false, true);
     $u = new User($db); $u->fetch((int) $membre->rowid); $u->getrights(); $GLOBALS['user'] = $u;
 
+
+    // --- RM3718 : la validation AU CLIC se debraye elle aussi, independamment.
+    echo "\n== RM3718 : le clic sur un lot se debraye independamment de l'ajout automatique ==\n";
+    unset($conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED);
+    $conf->global->MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED = 1;
+    $html = $ref->invoke($actions);
+    check('clic debraye : autovalide coupe', strpos($html, '"autovalide":0') !== false, true);
+    check('clic debraye : autoligne INTACT (le scan pose toujours la ligne)',
+        strpos($html, '"autoligne":1') !== false, true);
+
+    // Les deux posees : le mode caisse ne pose plus aucune ligne tout seul.
+    $conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED = 1;
+    $html = $ref->invoke($actions);
+    check('les deux posees : autovalide', strpos($html, '"autovalide":0') !== false, true);
+    check('les deux posees : autoligne', strpos($html, '"autoligne":0') !== false, true);
+    $conf->global->MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED = 0;
+    $conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED = 0;
+
+    // --- RM3718 : la PRESELECTION du lot, qui vaut hors caisse aussi.
+    echo "\n== RM3718 : la preselection du lot se debraye, et coupe l'ajout automatique avec elle ==\n";
+    unset($conf->global->MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED);
+    $html = $ref->invoke($actions);
+    check('option absente : preselection active', strpos($html, '"preselection":1') !== false, true);
+
+    $conf->global->MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED = 1;
+    $html = $ref->invoke($actions);
+    check('option posee : preselection coupee', strpos($html, '"preselection":0') !== false, true);
+    // L'INVARIANT : sans lot propose, il n'y a rien a ajouter sans geste. Une ligne qui
+    // partirait seule n'aurait ni lot, ni palier, ni remise.
+    check('... et l\'ajout automatique tombe avec elle', strpos($html, '"autoligne":0') !== false, true);
+    check('... mais le clic reste actif (il y a toujours un lot a choisir)',
+        strpos($html, '"autovalide":1') !== false, true);
+    $conf->global->MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED = 0;
+
+    // Hors caisse, la preselection vaut quand meme : ce n'est pas un reglage de caisse.
+    $u = new User($db); $u->fetch((int) $adminHorsGroupe->rowid); $u->getrights(); $GLOBALS['user'] = $u;
+    $conf->global->MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED = 1;
+    check('hors caisse : la preselection se debraye aussi',
+        strpos($ref->invoke($actions), '"preselection":0') !== false, true);
+    $conf->global->MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED = 0;
+    $u = new User($db); $u->fetch((int) $membre->rowid); $u->getrights(); $GLOBALS['user'] = $u;
+
     // Option vidée ⇒ plus personne, même le membre
     $conf->global->MMIPRODUCTDLUO_CAISSE_GROUP = '';
     $u = new User($db); $u->fetch((int) $membre->rowid); $u->getrights(); $GLOBALS['user'] = $u;
@@ -280,6 +322,17 @@ check('cle absente : le JS retombe sur AUTOVALIDE',
 check('l\'option est declaree dans les parametres du module',
     strpos(file_get_contents(dol_buildpath('/custom/mmiproductdluo/core/parameters.inc.php', 0)),
         'MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED') !== false, true);
+$params = file_get_contents(dol_buildpath('/custom/mmiproductdluo/core/parameters.inc.php', 0));
+foreach (array('MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED', 'MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED') as $o) {
+    check($o.' est declaree', strpos($params, $o) !== false, true);
+}
+check('le JS lit CONF.preselection', strpos($js, 'CONF.preselection') !== false, true);
+// L'invariant est redit dans le fichier lui-meme : il ne doit pas dependre de l'appelant.
+check('le JS impose « pas de preselection => pas d\'ajout automatique »',
+    (bool) preg_match('/AUTOLIGNE\s*=\s*AUTOLIGNE\s*&&\s*PRESELECTION/', $js), true);
+// Et le clic ne valide que si un lot est REELLEMENT designe : l'entree vide est une <option>
+// comme les autres, la cliquer ne doit pas poser une ligne sans lot ni remise.
+check('le clic exige un lot designe', (bool) preg_match('/tagName === "OPTION" && lotChoisi\(\)/', $js), true);
 check('le JS lit d.tobatch', strpos($js, 'd.tobatch') !== false, true);
 check('le JS n\'ouvre pas de tour au chargement (pourProduit(..., 0))',
     strpos($js, 'pourProduit(produitCourant(), 0)') !== false, true);
