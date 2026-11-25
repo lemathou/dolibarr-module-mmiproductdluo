@@ -40,12 +40,6 @@ function mmiproductdluoAdminPrepareHead()
 	$head[$h][2] = 'settings';
 	$h++;
 
-	/*
-	$head[$h][0] = dol_buildpath("/mmiproductdluo/admin/myobject_extrafields.php", 1);
-	$head[$h][1] = $langs->trans("ExtraFields");
-	$head[$h][2] = 'myobject_extrafields';
-	$h++;
-	*/
 
 	$head[$h][0] = dol_buildpath("/mmiproductdluo/admin/about.php", 1);
 	$head[$h][1] = $langs->trans("About");
