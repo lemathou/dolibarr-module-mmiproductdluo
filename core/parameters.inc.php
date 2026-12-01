@@ -1,5 +1,14 @@
 <?php
 
+// Onglets de la page de configuration (RM4003, moteur mmicommon RM4001). Chaque séparateur
+// nomme son onglet ('tab') ; les paramètres qui le suivent en héritent. Un mmicommon sans
+// gestion des onglets ignore ces clés et affiche la page à plat.
+$arrayofparametertabs = array(
+	'ddm'=>array('label'=>'MMIProductDluoTabDdm'),
+	'order'=>array('label'=>'MMIProductDluoTabOrder'),
+	'stock'=>array('label'=>'MMIProductDluoTabStock'),
+);
+
 // Parametres du module. Source unique pour le setup et l'activation.
 //
 // RM3718 — l'ordre et les separateurs sont la MISE EN PAGE de l'ecran de configuration :
@@ -12,7 +21,7 @@ $arrayofparameters = array(
 	// ------------------------------------------------------------------ Paliers de DDM
 	// Les quatre bornes qui decoupent la vie d'un lot. Elles existent AUSSI en boutique et
 	// doivent y rester identiques, sans quoi la meme DDM ne se lit pas pareil des deux cotes.
-	'MMIPRODUCTDLUO_SEC_PALIERS'=>array('type'=>'separator', 'enabled'=>1),
+	'MMIPRODUCTDLUO_SEC_PALIERS'=>array('type'=>'separator', 'enabled'=>1, 'tab'=>'ddm'),
 	'MMIPRODUCTDLUO_PROMO'=>array('type'=>'string','enabled'=>1, 'default'=>'30'),
 	// Parenthèse mal placée (préexistant) : le 'default' tombait HORS du tableau du paramètre,
 	// ce qui privait ANTIGASPI de sa valeur par défaut ET ajoutait un faux paramètre nommé
@@ -26,7 +35,7 @@ $arrayofparameters = array(
 
 	// ------------------------------------------------- Saisie de commande : lot et remises
 	// Vaut pour TOUTE saisie de ligne, caisse ou non : l'ecran de commande est le meme.
-	'MMIPRODUCTDLUO_SEC_ORDER'=>array('type'=>'separator', 'enabled'=>1),
+	'MMIPRODUCTDLUO_SEC_ORDER'=>array('type'=>'separator', 'enabled'=>1, 'tab'=>'order'),
 	// RM3040 — lot proposé par défaut à la saisie d'une ligne : « courte_longue » (la DDM la
 	// plus proche parmi date longue et date courte) ou « longue » (date longue seule). Dans les
 	// deux cas, s'il ne reste que de l'antigaspi, on sert le lot le MOINS dégradé.
@@ -48,7 +57,7 @@ $arrayofparameters = array(
 	'MMIPRODUCTDLUO_ORDER_PROMOPRICE_DM'=>array('type'=>'numeric','enabled'=>1, 'default'=>'70'),
 
 	// ------------------------------------------------------------------------------ Caisse
-	'MMIPRODUCTDLUO_SEC_CAISSE'=>array('type'=>'separator', 'enabled'=>1),
+	'MMIPRODUCTDLUO_SEC_CAISSE'=>array('type'=>'separator', 'enabled'=>1, 'tab'=>'order'),
 	// RM3492 — mode caisse : identifiant du GROUPE d'utilisateurs pour lequel la ligne se
 	// valide seule au scan et dont un clic sur un lot valide la ligne. Vide ⇒ inactif.
 	// Un groupe et non un droit : un droit est accorde d'office a tout administrateur.
@@ -68,18 +77,18 @@ $arrayofparameters = array(
 	'MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED'=>array('type'=>'yesno','enabled'=>1, 'default'=>0),
 
 	// ---------------------------------------------------------------------- Stock et kits
-	'MMIPRODUCTDLUO_SEC_STOCK'=>array('type'=>'separator', 'enabled'=>1),
+	'MMIPRODUCTDLUO_SEC_STOCK'=>array('type'=>'separator', 'enabled'=>1, 'tab'=>'stock'),
 	'MMIPRODUCTDLUO_STOCK_COMPOSED_DDM_AUTO'=>array('type'=>'yesno','enabled'=>1, 'default'=>0),
 	'MMIPRODUCTDLUO_KIT_SHOW_LOT_STOCK'=>array('type'=>'yesno', 'enabled'=>1, 'default'=>0),
 	'STOCK_HIDE_ALL_EMPTY_BATCH_BY_DEFAULT'=>array('type'=>'yesno','enabled'=>1, 'default'=>0),
 
 	// ------------------------------------------------------------------ Reception des lots
-	'MMIPRODUCTDLUO_SEC_RECEPTION'=>array('type'=>'separator', 'enabled'=>1),
+	'MMIPRODUCTDLUO_SEC_RECEPTION'=>array('type'=>'separator', 'enabled'=>1, 'tab'=>'stock'),
 	'MMIPRODUCTDLUO_SUPPLIERORDER_DISPATCH_SEARCHBYEAN'=>array('type'=>'yesno', 'enabled'=>1, 'default'=>0),
 	'RECEPTION_BATCH_MUST_HAVE_DATE'=>array('type'=>'yesno','enabled'=>1, 'default'=>0),
 
 	// ------------------------------------------------------- Notifications anti-gaspi
-	'MMIPRODUCTDLUO_SEC_NOTIF'=>array('type'=>'separator', 'enabled'=>1),
+	'MMIPRODUCTDLUO_SEC_NOTIF'=>array('type'=>'separator', 'enabled'=>1, 'tab'=>'ddm'),
 	'MMIPRODUCTDLUO_ANTIGASPI_EMAIL_FROM'=>array('type'=>'string','enabled'=>1),
 	'MMIPRODUCTDLUO_ANTIGASPI_EMAIL_TO'=>array('type'=>'string','enabled'=>1),
 	'MMIPRODUCTDLUO_ANTIGASPI_EMAIL_SUBJECT'=>array('type'=>'string','enabled'=>1),
