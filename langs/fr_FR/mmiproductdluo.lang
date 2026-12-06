@@ -45,7 +45,7 @@ MMIPRODUCTDLUO_ANTIGASPITooltip = Défaut: 2, càd que 2 jours avant la DDM, un 
 MMIPRODUCTDLUO_PERIME = Délai péremption après DDM
 MMIPRODUCTDLUO_PERIMETooltip = Défaut: 59, càd que 59 jours après la DDM, un produit est retiré de la vente et il reste 1 mois pour le vendre au rabais dans des paniers
 MMIPRODUCTDLUO_PERIME_ALLONGE = Délai de péremption allongée après DDM
-MMIPRODUCTDLUO_PERIME_ALLONGETooltip = Défaut: 90, càd que du 59e au 90e jour après la DDM, le lot ne se vend plus qu'en antigaspi dernière minute, et seulement si la sortie automatique de stock a été désactivée sur ce lot. Au-delà de cette borne, il ne se vend plus du tout. Cette valeur doit rester identique à J_PERIME_ALLONGE en boutique.
+MMIPRODUCTDLUO_PERIME_ALLONGETooltip = Défaut: 90, càd que du 59e au 90e jour après la DDM, le lot ne se vend plus qu'en antigaspi dernière minute, et seulement si la sortie automatique de stock a été désactivée sur ce lot. Au-delà de cette borne, il ne se vend plus du tout et la sortie de nuit le retire du stock, même si sa sortie automatique a été désactivée. Cette valeur doit rester identique à J_PERIME_ALLONGE en boutique.
 
 # --- Saisie de commande : lot et remises
 MMIPRODUCTDLUO_SEC_ORDER = Saisie de commande : lot et remises
