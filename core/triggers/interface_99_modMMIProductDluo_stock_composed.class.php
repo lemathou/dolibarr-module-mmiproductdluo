@@ -79,6 +79,23 @@ class InterfaceStock_Composed extends DolibarrTriggers
 
 		//var_dump($action); var_dump($object);
 		switch($action) {
+			// RM3998 (F001) : qui bloque / débloque la sortie automatique d'un lot, et quand.
+			// PRODUCTLOT_MODIFY = Productlot::update() (bascule ajax, édition complète) ;
+			// PRODUCT_LOT_MODIFY = édition des extrafields depuis la fiche lot du cœur.
+			// Ne bloque jamais l'enregistrement du lot.
+			case 'PRODUCTLOT_MODIFY':
+			case 'PRODUCT_LOT_MODIFY':
+				try {
+					require_once DOL_DOCUMENT_ROOT.'/custom/mmiproductdluo/class/mmiproductdluo_antigaspi_log.class.php';
+					$state = MMIProductDluo_AntigaspiLog::changed($object);
+					if ($state !== null)
+						MMIProductDluo_AntigaspiLog::record($this->db, $object, $state, $user);
+				}
+				catch (Throwable $e) {
+					dol_syslog(__METHOD__.' antigaspi log: '.$e->getMessage(), LOG_WARNING);
+				}
+				return 0;
+
 			case 'STOCK_MOVEMENT':
 				/**
 				 * @var MouvementStock $object Mouvement de stock

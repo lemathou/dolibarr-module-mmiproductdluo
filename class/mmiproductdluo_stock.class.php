@@ -49,6 +49,16 @@ public static function old_lot_action($days_past, $blocked, $allonge)
 }
 
 /**
+ * RM3998 (F001) — « , bloqué le JJ/MM/AAAA par login » si le blocage du lot a été tracé, sinon ''.
+ */
+public static function blocked_by($db, $fk_product, $batch)
+{
+	require_once DOL_DOCUMENT_ROOT.'/custom/mmiproductdluo/class/mmiproductdluo_antigaspi_log.class.php';
+	$b = MMIProductDluo_AntigaspiLog::last_block($db, $fk_product, $batch);
+	return $b ?', bloqué le '.$b['date'].' par '.$b['login'] :'';
+}
+
+/**
  * RM3998 — sujet et corps de l'email quotidien. PURE.
  *
  * @param array  $list   rubriques remplies par lot_ddm_old_remove()
@@ -135,7 +145,7 @@ public function lot_ddm_old_remove($fk_product = 0, $send = true)
 
 		// Lot bloqué encore dans sa période de vente « dernière minute »
 		if ($action == 'keep_dm') {
-			$list[3][] = ['info'=>$info, 'qty'=>$r['qty'], 'detail'=>$r['qty'].' en stock, sortie automatique le '.$r['dm_until']];
+			$list[3][] = ['info'=>$info, 'qty'=>$r['qty'], 'detail'=>$r['qty'].' en stock, sortie automatique le '.$r['dm_until'].static::blocked_by($this->db, $r['fk_product'], $r['batch'])];
 			continue;
 		}
 
