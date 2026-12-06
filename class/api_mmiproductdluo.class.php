@@ -38,7 +38,7 @@ class MMIProductDLUOApi extends MMI_PrestasyncApi_1_0
 		//trigger_error('kit_stock_calculate:'.$id);
 		// Delayed stock calculate
 		static::_getsynchrouser();
-		$ret = MMIProductDluo_Stock::_instance()->lot_ddm_old_remove();
+		MMIProductDluo_Stock::_instance()->lot_ddm_old_remove();
 		//return $ret;
 		//var_dump('hhh');
 		return 1;

@@ -26,74 +26,130 @@ public function execute_value($value)
 	$this->stock_calculate($value);
 }
 
-public function lot_ddm_old_remove()
+/**
+ * RM3998 — que faire d'un lot périmé en stock (DDM dépassée de plus de MMIPRODUCTDLUO_PERIME jours).
+ *
+ *  · lot normal                                  → sortie de stock ;
+ *  · lot bloqué (antigaspi_autoremove_disabled)  → en vente « dernière minute » jusqu'à
+ *    DDM + MMIPRODUCTDLUO_PERIME_ALLONGE jours inclus (même borne que la vente : LotPicker,
+ *    J_PERIME_ALLONGE en boutique), puis sortie de stock DANS TOUS LES CAS.
+ *
+ * PURE : aucun accès base.
+ *
+ * @param int $days_past  jours écoulés depuis la DDM (positif = dépassée)
+ * @param int $blocked    1 si la sortie automatique est désactivée sur le lot
+ * @param int $allonge    borne de la vente « dernière minute » (90 par défaut)
+ * @return string 'remove' | 'remove_allonge' | 'keep_dm'
+ */
+public static function old_lot_action($days_past, $blocked, $allonge)
+{
+	if (empty($blocked))
+		return 'remove';
+	return ((int) $days_past > (int) $allonge) ?'remove_allonge' :'keep_dm';
+}
+
+/**
+ * RM3998 — sujet et corps de l'email quotidien. PURE.
+ *
+ * @param array  $list   rubriques remplies par lot_ddm_old_remove()
+ * @param string $date   date affichée (JJ/MM)
+ * @param string $prefix préfixe du sujet (MMIPRODUCTDLUO_ANTIGASPI_EMAIL_SUBJECT)
+ * @return array [sujet, corps]
+ */
+public static function build_mail($list, $date, $prefix = 'ANTI-GASPI')
+{
+	$n = function ($k) use ($list) { return empty($list[$k]) ?0 :count($list[$k]); };
+	$qty = function ($k) use ($list) { $t = 0; foreach (empty($list[$k]) ?[] :$list[$k] as $r) $t += $r['qty']; return $t; };
+	$line = function ($r) { return '- '.$r['info'].(isset($r['detail']) ?' : '.$r['detail'] :''); };
+
+	$parts = [];
+	if ($n(2))
+		$parts[] = $n(2).' erreur(s)';
+	$parts[] = $n(0) + $n(4) ?($n(0) + $n(4)).' lot(s) sorti(s)' :'aucune sortie';
+	if ($n(3))
+		$parts[] = $n(3).' lot(s) en vente dernière minute';
+	$subject = $prefix.' '.$date.' : '.implode(' · ', $parts);
+
+	$body = '';
+	if ($n(2))
+		$body .= 'ERREURS DE SORTIE — '.$n(2)." lot(s), à traiter à la main :\r\n".implode("\r\n", array_map($line, $list[2]))."\r\n\r\n";
+	$body .= 'SORTIS CETTE NUIT (DDM dépassée) — '.($n(0) ?$n(0).' lot(s), '.$qty(0).' unité(s)' :'aucun')."\r\n";
+	if ($n(0))
+		$body .= implode("\r\n", array_map($line, $list[0]))."\r\n";
+	$body .= "\r\n".'SORTIS CETTE NUIT (lots bloqués arrivés en fin de vente dernière minute) — '.($n(4) ?$n(4).' lot(s), '.$qty(4).' unité(s)' :'aucun')."\r\n";
+	if ($n(4))
+		$body .= implode("\r\n", array_map($line, $list[4]))."\r\n";
+	$body .= "\r\n".'EN VENTE DERNIÈRE MINUTE (lots bloqués, sortis automatiquement à la date indiquée) — '.($n(3) ?$n(3).' lot(s), '.$qty(3).' unité(s)' :'aucun')."\r\n";
+	if ($n(3))
+		$body .= implode("\r\n", array_map($line, $list[3]))."\r\n";
+	$body .= "\r\n".'CONSERVÉS (stock réservé par une commande non expédiée) — '.($n(1) ?$n(1).' lot(s)' :'aucun')."\r\n";
+	if ($n(1))
+		$body .= implode("\r\n", array_map($line, $list[1]))."\r\n";
+
+	return [$subject, $body];
+}
+
+/**
+ * Sortie de stock des lots périmés (cron de nuit, API lot_ddm_old_remove) et email récapitulatif.
+ *
+ * @param int  $fk_product  0 = tous les produits ; sinon restreint à ce produit (tests)
+ * @param bool $send        false = pas d'email (tests)
+ * @return array rubriques : 0 sortis, 1 réservés, 2 erreurs, 3 en vente dernière minute, 4 sortis à la borne allongée
+ */
+public function lot_ddm_old_remove($fk_product = 0, $send = true)
 {
 	global $conf, $user, $langs;
 
 	$langs->loadLangs(array("admin", "mmiproductdluo@mmiproductdluo"));
 
-	$time = time();
-	$date = date('Y-m-d', $time);
-	$datediff = !empty($conf->global->MMIPRODUCTDLUO_PERIME) ?$conf->global->MMIPRODUCTDLUO_PERIME :60;
-	$email_from = $conf->global->MMIPRODUCTDLUO_ANTIGASPI_EMAIL_FROM;
-	$email_to = $conf->global->MMIPRODUCTDLUO_ANTIGASPI_EMAIL_TO;
-	$email_subject = !empty($conf->global->MMIPRODUCTDLUO_ANTIGASPI_EMAIL_SUBJECT) ?$conf->global->MMIPRODUCTDLUO_ANTIGASPI_EMAIL_SUBJECT :'ANTI-GASPI : sortie automatique de stock';
+	$datediff = !empty($conf->global->MMIPRODUCTDLUO_PERIME) ?(int) $conf->global->MMIPRODUCTDLUO_PERIME :60;
+	$allonge = !empty($conf->global->MMIPRODUCTDLUO_PERIME_ALLONGE) ?(int) $conf->global->MMIPRODUCTDLUO_PERIME_ALLONGE :90;
+	$email_from = getDolGlobalString('MMIPRODUCTDLUO_ANTIGASPI_EMAIL_FROM');
+	$email_to = getDolGlobalString('MMIPRODUCTDLUO_ANTIGASPI_EMAIL_TO');
+	$email_subject = getDolGlobalString('MMIPRODUCTDLUO_ANTIGASPI_EMAIL_SUBJECT', 'ANTI-GASPI');
 
-	$list = [
-		0=>[], // Sorties effectives
-		1=>[], // Stock réservé
-		2=>[], // Erreur de sortie
-		3=>[], // Lots bloqués
-	];
+	$list = [0=>[], 1=>[], 2=>[], 3=>[], 4=>[]];
 
 	$reserved = [];
 
-	// Lots avec du stock et DDM dépassée depuis MMIPRODUCTDLUO_PERIME (60 jours par défaut)
-	// Ordonner les stocks pour sortir d'abord ce qui est dans le dépôt, lorsqu'on a un stock réservé pour des commandes pas expédiées
-	// @todo voir comment ordonner les dépôts en tapant en premier dans ceux choisis en cas de stock réservé
-	$sql = 'SELECT p.ref, pl.fk_product, pl.batch, pl.eatby, IF(pl.eatby, UNIX_TIMESTAMP(pl.eatby), "") AS eatby_ts, pl.sellby, IF(pl.sellby, UNIX_TIMESTAMP(pl.sellby), "") AS sellby_ts, pb.fk_product_stock, s.fk_entrepot, pb.qty, DATEDIFF(pl.`sellby`, NOW()) AS `datediff`, p.pmp, p.cost_price, pl2.antigaspi_autoremove_disabled
+	// Lots avec du stock et DDM dépassée depuis MMIPRODUCTDLUO_PERIME jours
+	$sql = 'SELECT p.ref, pl.fk_product, pl.batch, pl.eatby, IF(pl.eatby, UNIX_TIMESTAMP(pl.eatby), "") AS eatby_ts, pl.sellby, IF(pl.sellby, UNIX_TIMESTAMP(pl.sellby), "") AS sellby_ts, pb.fk_product_stock, s.fk_entrepot, pb.qty, -DATEDIFF(pl.`sellby`, NOW()) AS `days_past`, DATE_FORMAT(pl.`sellby`, "%d/%m/%Y") AS `ddm`, DATE_FORMAT(DATE_ADD(pl.`sellby`, INTERVAL '.($allonge + 1).' DAY), "%d/%m/%Y") AS `dm_until`, p.pmp, p.cost_price, pl2.antigaspi_autoremove_disabled
 		FROM `'.MAIN_DB_PREFIX.'product_lot` pl
 		LEFT JOIN `'.MAIN_DB_PREFIX.'product_lot_extrafields` pl2 ON pl2.fk_object=pl.rowid
 		INNER JOIN `'.MAIN_DB_PREFIX.'product` p ON p.rowid=pl.fk_product
 		INNER JOIN `'.MAIN_DB_PREFIX.'product_stock` s ON s.fk_product=pl.fk_product
 		INNER JOIN `'.MAIN_DB_PREFIX.'product_batch` pb ON pb.fk_product_stock=s.rowid AND pb.batch=pl.batch
-		WHERE DATEDIFF(pl.`sellby`, NOW()) < -'.$datediff.' AND pb.qty>0
+		WHERE DATEDIFF(pl.`sellby`, NOW()) < -'.$datediff.' AND pb.qty>0'
+		.($fk_product > 0 ?' AND pl.fk_product='.((int) $fk_product) :'').'
 		ORDER BY pl.fk_product, pl.batch, s.rowid';
-	//return $sql;
-	//echo $sql; die();
 	$q = $this->db->query($sql);
 	foreach($q as $r) {
-		// Check
 		if (!$r['ref'] || substr($r['ref'], 0, 5)=='TEST-' || substr($r['batch'], 0, 5)=='TEST-')
 			continue;
-		
-		//return $r;
+
 		$product = new Product($this->db);
 		$product->fetch($r['fk_product']);
-		$product_info = $product->ref.' - '.$product->label.' - lot '.$r['batch'].' - DDM '.$r['sellby'];
+		$info = $product->ref.' - '.$product->label.' - lot '.$r['batch'].' - DDM '.$r['ddm'].' (+'.$r['days_past'].' j)';
 
-		// Lot bloqué
-		if ($r['antigaspi_autoremove_disabled']) {
-			$list[3][] = $product_info.' : Lot bloqué NON supprimé '.$r['qty'];
+		$action = static::old_lot_action($r['days_past'], $r['antigaspi_autoremove_disabled'], $allonge);
+
+		// Lot bloqué encore dans sa période de vente « dernière minute »
+		if ($action == 'keep_dm') {
+			$list[3][] = ['info'=>$info, 'qty'=>$r['qty'], 'detail'=>$r['qty'].' en stock, sortie automatique le '.$r['dm_until']];
 			continue;
 		}
-		
-		// Stock réservé en dehors des kits, pour lesquels on tape dans le stock forcément en ddm non dépassée (sauf exception que je néglige), puis même pas en antigaspi
+
+		// Stock réservé en dehors des kits (commandes non expédiées) : on ne le sort pas
 		if (!isset($reserved[$r['fk_product']]))
 			$reserved[$r['fk_product']] = $this->reserved_qty($r['fk_product'], 'outkit_only');
-		//return $reserved;
-		// Réduction seulement
 		$sens = 1;
-		// Tout réservé => Pas de mouvement
 		if ($reserved[$r['fk_product']] >= $r['qty']) {
-			$list[1][] = $product_info.' : quantité réservée '.$r['qty'];
-			$qte = 0;
+			$list[1][] = ['info'=>$info, 'qty'=>$r['qty'], 'detail'=>'quantité réservée '.$r['qty']];
 			$reserved[$r['fk_product']] -= $r['qty'];
 			continue;
 		}
-		// Calcul en soustrayant le stock réservé
-		elseif ($reserved[$r['fk_product']]) { // && $reserved[$r['fk_product']] < $r['qty']
-			$list[1][] = $product_info.' : quantité réservée '.$reserved[$r['fk_product']];
+		elseif ($reserved[$r['fk_product']]) {
+			$list[1][] = ['info'=>$info, 'qty'=>$reserved[$r['fk_product']], 'detail'=>'quantité réservée '.$reserved[$r['fk_product']]];
 			$qte = $r['qty'] - $reserved[$r['fk_product']];
 			$reserved[$r['fk_product']] = 0;
 		}
@@ -101,8 +157,6 @@ public function lot_ddm_old_remove()
 			$qte = $r['qty'];
 		}
 
-		//trigger_error($qte);
-		
 		// PMP si on l'a, prix de revient sinon
 		$price = !empty($r['pmp']) ?$r['pmp'] :$r['cost_price'];
 
@@ -111,46 +165,26 @@ public function lot_ddm_old_remove()
 			$r['fk_entrepot'],
 			$qte,
 			$sens,
-			'Sortie Antigaspi RAZ pour panier',
+			$action == 'remove_allonge' ?'Sortie Antigaspi fin de vente dernière minute (DDM+'.$allonge.' j)' :'Sortie Antigaspi RAZ pour panier',
 			$price,
 			$r['eatby_ts'], // dlc
 			$r['sellby_ts'], // dluo
 			$r['batch'],
-			'', // $inventorycode
-			// origin ='' : project ?
-			// origin_id = NULL : project_id ?
-			// $disablestockchangeforsubproduct = 0
+			'' // $inventorycode
 		);
 
-		$list[$res>0 ?0 :2][] = $info = $product_info.' : quantité supprimée '.$qte;
+		$list[$res > 0 ?($action == 'remove_allonge' ?4 :0) :2][] = ['info'=>$info, 'qty'=>$qte, 'detail'=>($res > 0 ?'quantité sortie ' :'ÉCHEC de la sortie de ').$qte];
 	}
 
-	// On a forcément des choses à envoyer !
-	if ($email_to && $email_from)
+	if ($send && $email_to && $email_from) {
+		list($subject, $body) = static::build_mail($list, dol_print_date(dol_now(), '%d/%m'), $email_subject);
 		mail($email_to,
-			mb_detect_encoding($email_subject, 'ASCII', true) ?'=?utf-8?B?'.base64_encode($email_subject).'?=' :$email_subject,
-			(empty($list[0]) && empty($list[1]) && empty($list[2])
-				?'RAS : aucun produit périmé'."\r\n"
-				:'')
-			.(!empty($list[0])
-				?'Les produits suivant on été sorti automatiquement du stock :'."\r\n"
-				.'- '.implode("\r\n- ", $list[0])."\r\n\r\n"
-				:'')
-			.(!empty($list[1])
-				?'Les produits suivant on été conservés (stock réservé) :'."\r\n"
-				.'- '.implode("\r\n- ", $list[1])."\r\n"
-			:'')
-			.(!empty($list[2])
-				?'Erreur de destockage pour les produits :'."\r\n"
-				.'- '.implode("\r\n- ", $list[2])."\r\n"
-				:'')
-			.(!empty($list[3])
-				?'Lots pérmiés MAIS volontairement marqués à ne pas déstoquer :'."\r\n"
-				.'- '.implode("\r\n- ", $list[3])."\r\n"
-				:''),
+			'=?utf-8?B?'.base64_encode($subject).'?=',
+			$body,
 			'From: '.$email_from."\n".'Content-Type: text/plain; charset=UTF-8'."\n");
+	}
 
-	return true;
+	return $list;
 }
 
 public function stock_calculate($fk_product)
