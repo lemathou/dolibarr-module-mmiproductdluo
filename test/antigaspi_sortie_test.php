@@ -60,6 +60,19 @@ check('les erreurs viennent en tête', strpos($b, 'ERREURS') === 0, $b);
 check('lots bloqués sortis à la borne : rubrique dédiée', strpos($b, "fin de vente dernière minute) — 1 lot(s), 2 unité(s)\r\n- B - lot 2") !== false, $b);
 check('lots en dernière minute : date de sortie annoncée', strpos($b, 'C - lot 3 : 7 en stock, sortie automatique le 31/12/2026') !== false, $b);
 
+// ── 2 bis. Détection d'un changement de blocage (pure) ───────────────────────
+dol_include_once('/custom/mmiproductdluo/class/mmiproductdluo_antigaspi_log.class.php');
+$mk = function ($old, $new, $withold = true) {
+	$o = new stdClass(); $o->array_options = array('options_antigaspi_autoremove_disabled' => $new);
+	if ($withold) { $o->oldcopy = new stdClass(); $o->oldcopy->array_options = array('options_antigaspi_autoremove_disabled' => $old); }
+	return $o;
+};
+check('blocage : 0 → 1 détecté', MMIProductDluo_AntigaspiLog::changed($mk(0, 1)) === 1);
+check('déblocage : 1 → 0 détecté', MMIProductDluo_AntigaspiLog::changed($mk(1, 0)) === 0);
+check('vide → 0 : pas de changement', MMIProductDluo_AntigaspiLog::changed($mk(null, '0')) === null);
+check('1 → 1 : pas de changement', MMIProductDluo_AntigaspiLog::changed($mk('1', 1)) === null);
+check('sans état d\'avant : rien n\'est tracé', MMIProductDluo_AntigaspiLog::changed($mk(0, 1, false)) === null);
+
 // ── 3. Intégration (base de dev, transaction annulée) ────────────────────────
 $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
 $conf->global->MMIPRESTASYNC_SYNC = 0;
@@ -111,6 +124,33 @@ lot_in($pid, $wh, 'RM3998-BLOQ70', 70, 4, 1);
 lot_in($pid, $wh, 'RM3998-BLOQ90', 90, 3, 1);
 lot_in($pid, $wh, 'RM3998-BLOQ95', 95, 2, 1);
 lot_in($pid, $wh, 'RM3998-FRAIS', -30, 6, 0);
+lot_in($pid, $wh, 'RM3998-TRACE', 70, 2, 0);
+
+/** Bascule le blocage comme la bascule ajax : oldcopy puis update() (trigger PRODUCTLOT_MODIFY). */
+function set_block($pid, $batch, $state)
+{
+	global $db, $user;
+	$lot = new Productlot($db);
+	$lot->fetch(0, $pid, $batch);
+	$lot->oldcopy = dol_clone($lot, 2);
+	$lot->array_options['options_antigaspi_autoremove_disabled'] = $state;
+	return $lot->update($user);
+}
+function trace_events($pid)
+{
+	global $db;
+	$r = array();
+	$q = $db->query('SELECT a.label, a.fk_user_author FROM '.MAIN_DB_PREFIX."actioncomm a WHERE a.code='AC_MMI_ANTIGASPI_LOCK' AND a.elementtype='product' AND a.fk_element=".((int) $pid).' ORDER BY a.id');
+	while ($o = $db->fetch_object($q)) $r[] = $o;
+	return $r;
+}
+check('blocage par update() : enregistré', set_block($pid, 'RM3998-TRACE', 1) > 0);
+$ev = trace_events($pid);
+check('blocage : un événement agenda sur le produit', count($ev) === 1 && strpos($ev[0]->label, 'Lot RM3998-TRACE : sortie automatique DÉSACTIVÉE') === 0, json_encode($ev));
+check('blocage : auteur = utilisateur qui bloque', $ev && (int) $ev[0]->fk_user_author === (int) $user->id, json_encode($ev));
+set_block($pid, 'RM3998-TRACE', 1);
+check('nouvel enregistrement sans changement : pas de nouvel événement', count(trace_events($pid)) === 1);
+
 
 // Le singleton (MMI_Delayed) ouvre sa propre connexion : on lui donne celle du test pour
 // qu'il voie la transaction en cours (et que tout soit annulé avec elle).
@@ -132,6 +172,14 @@ check('mouvement du lot bloqué : libellé explicite', $o && strpos($o->label, '
 $bloq70 = array_values(array_filter($list[3], function ($r) { return strpos($r['info'], 'RM3998-BLOQ70') !== false; }));
 $attendu = dol_print_date(dol_now() + 21 * 86400, '%d/%m/%Y');
 check('lot bloqué à +70 j : sortie annoncée dans 21 jours ('.$attendu.')', $bloq70 && strpos($bloq70[0]['detail'], $attendu) !== false, $bloq70 ? $bloq70[0]['detail'] : '');
+$trace = array_values(array_filter($list[3], function ($r) { return strpos($r['info'], 'RM3998-TRACE') !== false; }));
+$jour = dol_print_date(dol_now(), '%d/%m/%Y');
+check('email : lot tracé « bloqué le '.$jour.' par '.$user->login.' »', $trace && strpos($trace[0]['detail'], 'bloqué le '.$jour.' par '.$user->login) !== false, $trace ? $trace[0]['detail'] : 'lot absent');
+check('email : lot bloqué sans trace → pas de « bloqué le »', $bloq70 && strpos($bloq70[0]['detail'], 'bloqué le') === false, $bloq70 ? $bloq70[0]['detail'] : '');
+set_block($pid, 'RM3998-TRACE', 0);
+$ev = trace_events($pid);
+check('déblocage : second événement « réactivée »', count($ev) === 2 && strpos($ev[1]->label, 'réactivée') !== false, json_encode($ev));
+check('après déblocage : plus de « bloqué le »', MMIProductDluo_Stock::blocked_by($db, $pid, 'RM3998-TRACE') === '');
 
 $db->rollback();
 
