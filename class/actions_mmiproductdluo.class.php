@@ -675,17 +675,45 @@ class ActionsMMIProductDluo extends MMI_Actions_1_0
         global $user;
 
         $langs->load('mmiproductdluo@mmiproductdluo');
+        // RM3492 — mode caisse : la ligne se valide seule au scan, et un clic sur un lot
+        // valide la ligne. Réservé aux membres du GROUPE désigné en configuration, l'écran
+        // servant aussi à saisir des commandes ordinaires — poser la ligne sous les doigts
+        // de quelqu'un venu ajuster un prix serait pire que le geste qu'on lui épargne.
+        $caisse = $this->estEnCaisse($user) ? 1 : 0;
+
+        // RM3718 — les TROIS comportements se règlent séparément. Avant, un seul drapeau les
+        // portait tous : arrêter l'un obligeait à vider le groupe de la caisse, donc à tout
+        // perdre d'un coup.
+        //
+        //   `preselection` : un lot est proposé d'office, avec son palier et sa remise.
+        //                    Vaut pour tout le monde — c'est le même écran de saisie.
+        //   `autovalide`   : un clic sur un lot vaut choix ET validation de la ligne (caisse).
+        //   `autoligne`    : au scan, ou à l'Entrée sur le produit, la ligne se pose SANS
+        //                    geste (caisse).
+        //
+        // Les trois options sont en négatif (« ...DISABLED ») : absentes de la base elles
+        // valent 0, donc le comportement livré ne change pas tant que personne ne les pose.
+        // Le positif serait un piège d'affichage — `ajax_constantonoff` montre la valeur
+        // stockée, donc une option « activer » s'afficherait « non » sur une instance déjà
+        // installée tout en se comportant en « oui ».
+        $sansPreselection = !empty($conf->global->MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED);
+        $sansAutoligne    = !empty($conf->global->MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED);
+        $sansClic         = !empty($conf->global->MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED);
+
+        // Sans présélection, il n'y a RIEN à ajouter sans geste : la ligne partirait sans lot,
+        // sans palier et sans remise. L'ajout automatique est donc sans objet, et on le coupe
+        // ici plutôt que de laisser le navigateur poser une ligne vide.
         $conf_js = array(
             'url'   => dol_buildpath('/custom/mmiproductdluo/ajax/lots_for_product.php', 1),
-            // RM3492 — mode caisse : la ligne se valide seule au scan, et un clic sur un lot
-            // valide la ligne. Réservé aux membres du GROUPE désigné en configuration, l'écran
-            // servant aussi à saisir des commandes ordinaires — poser la ligne sous les doigts
-            // de quelqu'un venu ajuster un prix serait pire que le geste qu'on lui épargne.
-            'autovalide' => $this->estEnCaisse($user) ? 1 : 0,
+            'preselection' => $sansPreselection ? 0 : 1,
+            'autovalide'   => ($caisse && !$sansClic) ? 1 : 0,
+            'autoligne'    => ($caisse && !$sansAutoligne && !$sansPreselection) ? 1 : 0,
             'langs' => array(
                 'choose' => $langs->trans('MMILotPickerChoose'),
                 'nolot'  => $langs->trans('MMILotPickerNoLot'),
                 'auto'   => $langs->trans('MMILotPickerAuto'),
+                // RM3718 — l'entrée « aucun choix » de la liste, quand on ne présélectionne pas.
+                'nochoice' => $langs->trans('MMILotPickerNoChoice'),
             ),
         );
 
