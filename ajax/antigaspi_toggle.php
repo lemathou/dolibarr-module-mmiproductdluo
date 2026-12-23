@@ -123,6 +123,9 @@ if ($action == 'toggle') {
 		exit;
 	}
 
+	// RM3998 (F001) : l'état d'avant, pour que le trigger trace le changement (qui, quand)
+	$lot->oldcopy = dol_clone($lot, 2);
+
 	$current = !empty($lot->array_options['options_'.$EXTRAKEY]) ? 1 : 0;
 	$new = $current ? 0 : 1;
 	$lot->array_options['options_'.$EXTRAKEY] = $new;

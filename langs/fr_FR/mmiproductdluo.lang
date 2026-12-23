@@ -25,26 +25,68 @@ ModuleMMIProductDluoDesc = Réapprovisionnements, calcul du stock des kits
 #
 # Admin page
 #
-MMIProductDluoSetup = MMIProductDluo setup
-MMIProductDluoSetupPage = MMIProductDluo setup page
-MMIPRODUCTDLUO_PERIME = Délai péremption après DDM
-MMIPRODUCTDLUO_PERIMETooltip = Défaut: 59, càd que 59 jours après la DDM, un produit est retiré de la vente et il reste 1 mois pour le vendre au rabais dans des paniers
-MMIPRODUCTDLUO_ANTIGASPI = Délai mise en antigaspi avant DDM
-MMIPRODUCTDLUO_ANTIGASPITooltip = Défaut: 2, càd que 2 jours avant la DDM, un produit sera mis en antigaspi -25%% jusqu'au délai de péremption de -59j par défaut
+# RM3718 — l'ordre des libellés suit celui des sections de `core/parameters.inc.php`, qui est
+# aussi l'ordre de l'écran de configuration. Les clés `..._SEC_...` sont des séparateurs : elles
+# ne correspondent à aucune constante, elles ne servent qu'à intituler une section.
+#
+# Attention aux « %% » : `Translate::trans()` passe TOUTE traduction par `sprintf()`. Un « % »
+# seul suivi d'une lettre est pris pour une conversion et dévore le texte — « %% de remise prix
+# promo » s'affichait « 0e remise prix promo » (constaté le 2026-11-10, PHP 7.4 comme 8.x).
+#
+MMIProductDluoSetup = Configuration Lots Produit (DDM/DLC/DLUO)
+MMIProductDluoSetupPage = Paramétrage du module de gestion avancée des lots
+
+# --- Paliers de durabilité
+MMIPRODUCTDLUO_SEC_PALIERS = Paliers de durabilité (DDM / DLC)
 MMIPRODUCTDLUO_PROMO = Délai promo avant DDM
 MMIPRODUCTDLUO_PROMOTooltip = Défaut: 30, càd que 30 jours avant la DDM, un produit sera mis en promo -10%%
+MMIPRODUCTDLUO_ANTIGASPI = Délai mise en antigaspi avant DDM
+MMIPRODUCTDLUO_ANTIGASPITooltip = Défaut: 2, càd que 2 jours avant la DDM, un produit sera mis en antigaspi -25%% jusqu'au délai de péremption de -59j par défaut
+MMIPRODUCTDLUO_PERIME = Délai péremption après DDM
+MMIPRODUCTDLUO_PERIMETooltip = Défaut: 59, càd que 59 jours après la DDM, un produit est retiré de la vente et il reste 1 mois pour le vendre au rabais dans des paniers
+MMIPRODUCTDLUO_PERIME_ALLONGE = Délai de péremption allongée après DDM
+MMIPRODUCTDLUO_PERIME_ALLONGETooltip = Défaut: 90, càd que du 59e au 90e jour après la DDM, le lot ne se vend plus qu'en antigaspi dernière minute, et seulement si la sortie automatique de stock a été désactivée sur ce lot. Au-delà de cette borne, il ne se vend plus du tout et la sortie de nuit le retire du stock, même si sa sortie automatique a été désactivée. Cette valeur doit rester identique à J_PERIME_ALLONGE en boutique.
+
+# --- Saisie de commande : lot et remises
+MMIPRODUCTDLUO_SEC_ORDER = Saisie de commande : lot et remises
+MMIPRODUCTDLUO_LOT_DEFAULT_MODE = Lot proposé par défaut
+MMIPRODUCTDLUO_LOT_DEFAULT_MODETooltip = Lot présélectionné à la saisie d'une ligne de commande. Dans les deux cas, s'il ne reste que de l'antigaspi, c'est le lot le MOINS dégradé qui est proposé.
+MMIPRODUCTDLUO_LOT_DEFAULT_MODE_COURTE_LONGUE = Date la plus proche (date courte ou date longue)
+MMIPRODUCTDLUO_LOT_DEFAULT_MODE_LONGUE = Date longue seulement
+MMIPRODUCTDLUO_LOT_PRESELECT_DISABLED = Ne pas présélectionner de lot
+MMIPRODUCTDLUO_LOT_PRESELECT_DISABLEDTooltip = Par défaut, un lot est proposé d'office à la saisie d'une ligne, avec son palier et sa remise. Avec cette option, la liste s'affiche sans choix fait : ni lot, ni palier, ni remise, jusqu'au clic de l'opérateur. Vaut pour tout le monde, caisse ou non — c'est le même écran de saisie. Sans présélection, l'ajout automatique de la caisse n'a plus d'objet et se trouve coupé lui aussi : la ligne partirait sans lot ni remise. En modification d'une ligne existante, le lot déjà enregistré reste sélectionné.
+MMIPRODUCTDLUO_ORDER_PROMOPRICE_ENABLE = Afficher des remises sur les prix en fonction des DDM
+MMIPRODUCTDLUO_ORDER_PROMOPRICE_PROMO = %% de remise prix promo
+MMIPRODUCTDLUO_ORDER_PROMOPRICE_ANTIGASPI = %% de remise prix antigaspi
+MMIPRODUCTDLUO_ORDER_PROMOPRICE_DM = %% de remise prix antigaspi dernière minute
+MMIPRODUCTDLUO_ORDER_PROMOPRICE_DMTooltip = Défaut: 70. Remise du dernier palier, appliquée aux lots au-delà du délai de péremption et jusqu'au délai de péremption allongée. Doit rester identique à REMISE_DM en boutique.
+
+# --- Caisse
+MMIPRODUCTDLUO_SEC_CAISSE = Caisse
+MMIPRODUCTDLUO_CAISSE_GROUP = Groupe d'utilisateurs de la caisse
+MMIPRODUCTDLUO_CAISSE_GROUPTooltip = Identifiant du groupe dont les membres travaillent en caisse. Vide : mode caisse inactif pour tout le monde, et aucun effet de bord. Un groupe et non un droit, parce qu'un droit est accordé d'office à tout administrateur et ne sait donc pas désigner des personnes. L'identifiant se lit dans l'URL de la fiche du groupe (Utilisateurs & groupes > Groupes > le groupe, paramètre « id »).
+MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLED = Ne pas ajouter la ligne automatiquement
+MMIPRODUCTDLUO_CAISSE_AUTOLINE_DISABLEDTooltip = Par défaut, en caisse, le scan d'un produit (ou l'Entrée après recherche) pose la ligne et la valide seule, avec le lot le plus ancien et le tarif de sa bande. Avec cette option, la ligne est remplie mais pas validée : l'opérateur garde la main. Le clic sur un lot continue, lui, de valider la ligne — c'est l'option suivante qui le règle. Sans effet hors du groupe de la caisse.
+MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLED = Ne pas valider la ligne au clic sur un lot
+MMIPRODUCTDLUO_CAISSE_CLICKLINE_DISABLEDTooltip = Par défaut, en caisse, un clic sur un lot de la liste vaut choix ET validation de la ligne. Avec cette option, le clic ne fait plus que choisir le lot, et l'opérateur valide lui-même. Indépendante de l'option précédente : on peut garder l'ajout automatique au scan tout en rendant le clic inoffensif, ou l'inverse. Les deux posées, le mode caisse ne pose plus aucune ligne tout seul. Sans effet hors du groupe de la caisse.
+
+# --- Stock et kits
+MMIPRODUCTDLUO_SEC_STOCK = Stock et kits
 MMIPRODUCTDLUO_STOCK_COMPOSED_DDM_AUTO = Calcul automatique du stock des produits composés avec DDM
+MMIPRODUCTDLUO_KIT_SHOW_LOT_STOCK = Voir les stock par DDM dans le détail des kits
+STOCK_HIDE_ALL_EMPTY_BATCH_BY_DEFAULT = Cacher les lots vides par défaut dans le stock
+
+# --- Réception des lots
+MMIPRODUCTDLUO_SEC_RECEPTION = Réception des lots
+MMIPRODUCTDLUO_SUPPLIERORDER_DISPATCH_SEARCHBYEAN = Recherche par EAN (douchette) pour créer une réception
+RECEPTION_BATCH_MUST_HAVE_DATE = Date (DDM ou DLC) obligatoire pour un lot
+
+# --- Notifications anti-gaspi
+MMIPRODUCTDLUO_SEC_NOTIF = Notifications anti-gaspi
 MMIPRODUCTDLUO_ANTIGASPI_EMAIL_FROM = Adresse expéditeur notifications
 MMIPRODUCTDLUO_ANTIGASPI_EMAIL_TO = Adresse de réception notifications
 MMIPRODUCTDLUO_ANTIGASPI_EMAIL_SUBJECT = Objet de l'email de notification
 MMIPRODUCTDLUO_ANTIGASPI_EMAIL_SUBJECTTooltip = Par défaut = ANTI-GASPI : sortie automatique de stock
-MMIPRODUCTDLUO_SUPPLIERORDER_DISPATCH_SEARCHBYEAN = Recherche par EAN (douchette) pour créer une réception
-MMIPRODUCTDLUO_ORDER_PROMOPRICE_ENABLE = Afficher des remises sur les prix en fonction des DDM
-MMIPRODUCTDLUO_ORDER_PROMOPRICE_PROMO = % de remise prix promo
-MMIPRODUCTDLUO_ORDER_PROMOPRICE_ANTIGASPI = % de remise prix antigaspi
-MMIPRODUCTDLUO_KIT_SHOW_LOT_STOCK = Voir les stock par DDM dans le détail des kits
-RECEPTION_BATCH_MUST_HAVE_DATE = Date (DDM ou DLC) obligatoire pour un lot
-STOCK_HIDE_ALL_EMPTY_BATCH_BY_DEFAULT = Cacher les lots vides par défaut dans le stock
 
 #
 # About page
@@ -86,6 +128,7 @@ Extrafield_mmi_lot = Lot / DDM
 ExtrafieldToolTip_mmi_lot = Lot retenu pour cette ligne. Renseigné automatiquement à la caisse quand le produit n'a qu'un seul lot en stock, choisi dans la liste sinon, ou repris de la commande PrestaShop. Le bon de livraison suit ce lot.
 MMILotPickerChoose = Choisir le lot
 MMILotPickerNoLot = Aucun lot en stock pour ce produit
+MMILotPickerNoChoice = — choisir un lot —
 MMILotPickerAuto = Lot retenu automatiquement
 
 # RM3040 — le lot et le palier portés par la ligne de commande
@@ -94,3 +137,8 @@ ExtrafieldToolTip_palier = Bande de date de durabilité vendue sur cette ligne, 
 Extrafield_fk_product_lot = Lot retenu
 ExtrafieldToolTip_fk_product_lot = Lot précis retenu pour cette ligne. Renseigné automatiquement à la caisse quand le produit n'a qu'un seul lot en stock, choisi dans la liste sinon, ou repris de la commande PrestaShop. S'il est renseigné, l'expédition sert CE lot et aucun autre ; sinon elle sert la bande du palier, la date la plus proche d'abord.
 MMIProductDluoDescription=Gestion DLUO/DLC et lots : lotpicker, antigaspi, stock composé, prix par bande et picking.
+
+# Onglets de la page de configuration (RM4003)
+MMIProductDluoTabDdm = Paliers DDM & alertes
+MMIProductDluoTabOrder = Saisie & caisse
+MMIProductDluoTabStock = Stock & réception

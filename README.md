@@ -81,6 +81,21 @@ Ce module consomme des hooks ajoutés par le fork `19.0-mmi` :
 Sur un cœur Dolibarr upstream non patché, ces hooks ne sont pas appelés. Référence : `.mmi-pm/docs/migration/prerequis-coeur-modules.md` et `.mmi-pm/docs/migration/coeur-19.0-mmi.md`.
 
 
+## Prérequis cœur (fork MMI)
+
+Ce module consomme des hooks ajoutés par le fork `19.0-mmi` :
+
+- `addMoreActionsButtons` (`compta/paiement/card.php`)
+- `printFieldListFilters` (`product/stock/replenish.php`)
+- `printFieldListHaving` (`product/stock/replenish.php`)
+- `printFieldListStock` (`product/stock/replenish.php`)
+- `printFieldListWhere` (`projet/tasks.php`)
+- `printFieldPreListTitle` (`projet/tasks.php`)
+- `productAjaxPrice` (`product/ajax/products.php`)
+
+Sur un cœur Dolibarr upstream non patché, ces hooks ne sont pas appelés. Référence : `.mmi-pm/docs/migration/prerequis-coeur-modules.md` et `.mmi-pm/docs/migration/coeur-19.0-mmi.md`.
+
+
 ## Installation
 
 1. Copier le module dans `htdocs/custom/mmiproductdluo` :
