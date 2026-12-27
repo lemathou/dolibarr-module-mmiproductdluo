@@ -1,0 +1,179 @@
+diff --git a/htdocs/product/stock/product.php b/htdocs/product/stock/product.php
+index 18850045cd6..5bbec3f91ba 100644
+--- a/htdocs/product/stock/product.php
++++ b/htdocs/product/stock/product.php
+@@ -388,14 +388,13 @@ if ($action == "transfert_stock" && !$cancel && $usercanupdatestock) {
+ 
+ 				if ($pdluoid > 0) {
+ 					$result = $pdluo->fetch($pdluoid);
+-					if ($result > 0 && $pdluo->id > 0 && $pdluo->fk_product == $object->id) {
+-						// The lot row gives the lot and its dates, the source warehouse is the one selected in the form (checked against the target above)
+-						$srcwarehouseid = GETPOSTINT('id_entrepot');
++					if ($result) {
++						$srcwarehouseid = $pdluo->warehouseid;
+ 						$batch = $pdluo->batch;
+ 						$eatby = $pdluo->eatby;
+ 						$sellby = $pdluo->sellby;
+ 					} else {
+-						setEventMessages($pdluo->error ? $pdluo->error : $langs->trans('ErrorRecordNotFound'), $pdluo->errors, 'errors');
++						setEventMessages($pdluo->error, $pdluo->errors, 'errors');
+ 						$error++;
+ 					}
+ 				} else {
+@@ -496,6 +495,37 @@ if ($action == "transfert_stock" && !$cancel && $usercanupdatestock) {
+ 	}
+ }
+ 
++// Update batch information
++if ($action == 'updateline' && GETPOST('save') == $langs->trans("Save") && $usercancreate) {
++	$pdluo = new Productbatch($db);
++	$result = $pdluo->fetch(GETPOSTINT('pdluoid'));
++
++	if ($result > 0) {
++		if ($pdluo->id) {
++			if ((!GETPOST("sellby")) && (!GETPOST("eatby")) && (!$batchnumber)) {
++				setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("atleast1batchfield")), null, 'errors');
++			} else {
++				$d_eatby = dol_mktime(0, 0, 0, GETPOSTINT('eatbymonth'), GETPOSTINT('eatbyday'), GETPOSTINT('eatbyyear'));
++				$d_sellby = dol_mktime(0, 0, 0, GETPOSTINT('sellbymonth'), GETPOSTINT('sellbyday'), GETPOSTINT('sellbyyear'));
++				$pdluo->batch = $batchnumber;
++				$pdluo->eatby = $d_eatby;
++				$pdluo->sellby = $d_sellby;
++				$result = $pdluo->update($user);
++				if ($result < 0) {
++					setEventMessages($pdluo->error, $pdluo->errors, 'errors');
++				}
++			}
++		} else {
++			setEventMessages($langs->trans('BatchInformationNotfound'), null, 'errors');
++		}
++	} else {
++		setEventMessages($pdluo->error, null, 'errors');
++	}
++	header("Location: product.php?id=".$id);
++	exit;
++}
++
++
+ /*
+  * View
+  */
+@@ -531,6 +561,7 @@ if ($id > 0 || $ref) {
+ 	if (!empty($conf->use_javascript_ajax)) {
+ 		?>
+ 		<script type="text/javascript">
++			var collapse_batch_empty = <?php echo (isModEnabled('productbatch') && getDolGlobalString('STOCK_HIDE_ALL_EMPTY_BATCH_BY_DEFAULT') ? 'true' : 'false'); ?>;
+ 			$(document).ready(function() {
+ 				$(".collapse_batch").click(function() {
+ 					console.log("We click on collapse_batch");
+@@ -538,6 +569,9 @@ if ($id > 0 || $ref) {
+ 
+ 					if($(this).text().indexOf('+') > 0) {
+ 						$(".batch_warehouse" + id_entrepot).show();
++						if (collapse_batch_empty) {
++							$("#ent_empty" + id_entrepot).show().html('(empty -)');
++						}
+ 						$(this).html('(-)');
+ 						jQuery("#show_all").hide();
+ 						jQuery("#hide_all").show();
+@@ -545,15 +579,38 @@ if ($id > 0 || $ref) {
+ 					else {
+ 						$(".batch_warehouse" + id_entrepot).hide();
+ 						$(this).html('(+)');
++						if (collapse_batch_empty) {
++							$("#ent_empty" + id_entrepot).hide();
++						}
+ 					}
+ 
+ 					return false;
+ 				});
++				if (collapse_batch_empty) {
++					$(".collapse_empty_batch").click(function() {
++						var id_entrepot = $(this).attr('id').replace('ent_empty', '');
++						console.log("We click on collapse_empty_batch on entrepot "+id_entrepot);
++
++						if($(this).text().indexOf('+') > 0) {
++							$(".batch_empty_warehouse" + id_entrepot).show();
++							$(this).html('(empty -)');
++							jQuery("#show_all").hide();
++							jQuery("#hide_all").show();
++						}
++						else {
++							$(".batch_empty_warehouse" + id_entrepot).hide();
++							$(this).html('(empty +)');
++						}
++
++						return false;
++					});
++				}
+ 
+ 				$("#show_all").click(function() {
+ 					console.log("We click on show_all");
+ 					$("[class^=batch_warehouse]").show();
+ 					$("[class^=collapse_batch]").html('(-)');
++					$("[class^=collapse_empty_batch]").html('(-)');
+ 					jQuery("#show_all").hide();
+ 					jQuery("#hide_all").show();
+ 					return false;
+@@ -563,6 +620,7 @@ if ($id > 0 || $ref) {
+ 					console.log("We click on hide_all");
+ 					$("[class^=batch_warehouse]").hide();
+ 					$("[class^=collapse_batch]").html('(+)');
++					$("[class^=collapse_empty_batch]").html('(+)');
+ 					jQuery("#hide_all").hide();
+ 					jQuery("#show_all").show();
+ 					return false;
+@@ -983,7 +1041,11 @@ if (!$variants || getDolGlobalString('VARIANT_ALLOW_STOCK_MOVEMENT_ON_VARIANT_PA
+ 	$sql .= " FROM ".MAIN_DB_PREFIX."entrepot as e,";
+ 	$sql .= " ".MAIN_DB_PREFIX."product_stock as ps";
+ 	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = ps.fk_product";
+-	$sql .= " WHERE ps.reel != 0";
++	// Added by MMI Mathieu Moulin iProspective
++	if (!empty($conf->global->MMI_STOCK_SHOW_EVEN_IF_EMPTY))
++		$sql .= " WHERE 1";
++	else
++		$sql .= " WHERE ps.reel != 0";
+ 	$sql .= " AND ps.fk_entrepot = e.rowid";
+ 	$sql .= " AND e.entity IN (".getEntity('stock').")";
+ 	$sql .= " AND ps.fk_product = ".((int) $object->id);
+@@ -1024,6 +1086,11 @@ if (!$variants || getDolGlobalString('VARIANT_ALLOW_STOCK_MOVEMENT_ON_VARIANT_PA
+ 				print '<a class="collapse_batch marginleftonly" id="ent' . $entrepotstatic->id . '" href="#">';
+ 				print(!getDolGlobalString('STOCK_SHOW_ALL_BATCH_BY_DEFAULT') ? '(+)' : '(-)');
+ 				print '</a>';
++				if (getDolGlobalString('STOCK_HIDE_ALL_EMPTY_BATCH_BY_DEFAULT')) {
++					print ' <a class="collapse_empty_batch marginleftonly" id="ent_empty' . $entrepotstatic->id . '" href="#">';
++					print '(empty +)';
++					print '</a>';
++				}
+ 			}
+ 			print '</td>';
+ 
+@@ -1136,7 +1203,7 @@ if (!$variants || getDolGlobalString('VARIANT_ALLOW_STOCK_MOVEMENT_ON_VARIANT_PA
+ 						print '<td></td>';
+ 						print '</tr>';
+ 					} else {
+-						print "\n".'<tr style="display:'.(!getDolGlobalString('STOCK_SHOW_ALL_BATCH_BY_DEFAULT') ? 'none' : 'visible').';" class="batch_warehouse'.$entrepotstatic->id.'"><td class="left">';
++						print "\n".'<tr style="display:'.(!getDolGlobalString('STOCK_SHOW_ALL_BATCH_BY_DEFAULT') || (getDolGlobalString('STOCK_HIDE_ALL_EMPTY_BATCH_BY_DEFAULT') && $pdluo->qty == 0) ? 'none' : 'visible').';" class="batch_warehouse'.$entrepotstatic->id.($pdluo->qty==0 ?' batch_empty_warehouse'.$entrepotstatic->id :'').'"><td class="left">';
+ 						print '</td>';
+ 						print '<td class="right nowraponall">';
+ 						if ($product_lot_static->id > 0) {
+@@ -1158,7 +1225,8 @@ if (!$variants || getDolGlobalString('VARIANT_ALLOW_STOCK_MOVEMENT_ON_VARIANT_PA
+ 						print '<td colspan="4"></td>';
+ 						print '<td class="center tdoverflowmax125" title="'.dol_escape_htmltag($langs->trans("TransferStock")).'">';
+ 						if ($entrepotstatic->status != $entrepotstatic::STATUS_CLOSED) {
+-							print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&id_entrepot='.$entrepotstatic->id.'&action=transfert&pdluoid='.$pdluo->id.'&token='.newToken().'">';
++							// MMI Hack : pass batch_number to prefill the transfer form
++							print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&id_entrepot='.$entrepotstatic->id.'&action=transfert&pdluoid='.$pdluo->id.'&batch_number='.$pdluo->batch.'&token='.newToken().'">';
+ 							print img_picto($langs->trans("TransferStock"), 'add', 'class="hideonsmartphone paddingright" style="color: #a69944"');
+ 							print $langs->trans("TransferStock");
+ 							print '</a>';
+@@ -1170,7 +1238,8 @@ if (!$variants || getDolGlobalString('VARIANT_ALLOW_STOCK_MOVEMENT_ON_VARIANT_PA
+ 						print '</td>';
+ 						print '<td class="center tdoverflowmax125" title="'.dol_escape_htmltag($langs->trans("CorrectStock")).'">';
+ 						if ($entrepotstatic->status != $entrepotstatic::STATUS_CLOSED) {
+-							print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&id_entrepot='.$entrepotstatic->id.'&action=correction&pdluoid='.$pdluo->id.'&token='.newToken().'">';
++							// MMI Hack : pass batch_number to prefill the correction form
++							print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&id_entrepot='.$entrepotstatic->id.'&action=correction&pdluoid='.$pdluo->id.'&batch_number='.$pdluo->batch.'&token='.newToken().'">';
+ 							print img_picto($langs->trans("CorrectStock"), 'add', 'class="hideonsmartphone paddingright" style="color: #a69944"');
+ 							print $langs->trans("CorrectStock");
+ 							print '</a>';

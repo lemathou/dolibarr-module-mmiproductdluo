@@ -252,6 +252,23 @@ class modMMIProductDluo extends DolibarrModules
 		// Cronjobs (List of cron jobs entries to add when module is enabled)
 		// unit_frequency must be 60 for minute, 3600 for hour, 86400 for day, 604800 for week
 		$this->cronjobs = array(
+			// RM4044 : sortie antigaspi de nuit (remplace le curl vers l'API). Désactivée par défaut :
+			// elle sort du stock, à activer en connaissance de cause (Outils > Tâches planifiées).
+			0 => array(
+				'label' => 'MMIProductDluoLotDdmOldRemove',
+				'jobtype' => 'method',
+				'class' => '/mmiproductdluo/class/mmiproductdluo_cron.class.php',
+				'objectname' => 'MMIProductDluo_Cron',
+				'method' => 'lotDdmOldRemove',
+				'parameters' => '',
+				'comment' => 'Sortie antigaspi : sort du stock les lots périmés (DDM + MMIPRODUCTDLUO_PERIME, lots bloqués à DDM + MMIPRODUCTDLUO_PERIME_ALLONGE) et envoie le récapitulatif',
+				'frequency' => 1,
+				'unitfrequency' => 86400,
+				'datestart' => strtotime('today 02:00'),
+				'status' => 0,
+				'test' => 'isModEnabled("mmiproductdluo")',
+				'priority' => 50,
+			),
 			//  0 => array(
 			//      'label' => 'MyJob label',
 			//      'jobtype' => 'method',
